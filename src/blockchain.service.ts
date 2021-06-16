@@ -21,18 +21,18 @@ export class BlockchainService {
         private readonly models: Models
     ) {}
 
-    public getBlockchainApiForAllCategories(): BuildingBlocksApi {
+    public getBlockchainApi(categories = this.configService.getAllCategories()): BuildingBlocksApi {
         return new BuildingBlocksApi(
             new BlockchainConfig(this.configService.getBlockchainFacadeConfig().blockchain),
             this.loggerService.getClassicLogger(),
-            this.configService.getAllCategories(),
+            categories,
             this.configService.getCurrencyConfig()
         );
     }
 
-    public getV2FacadeForAllCategories(): BuildingBlocksV2Facade {
+    public getV2Facade(categories = this.configService.getAllCategories()): BuildingBlocksV2Facade {
         return new BuildingBlocksV2Facade(
-            this.getBlockchainApiForAllCategories(),
+            this.getBlockchainApi(categories),
             this.configService.getBlockchainFacadeConfig(),
             this.models,
             null,
@@ -40,18 +40,18 @@ export class BlockchainService {
         );
     }
 
-    public getBeneficiaryProxyApiForAllCategories(beneficiary: Beneficiary) {
+    public getBeneficiaryProxyApi(beneficiary: Beneficiary, categories = this.configService.getAllCategories()) {
         return new BeneficiaryProxyApi(
             new BlockchainConfig(this.configService.getBlockchainFacadeConfig().blockchain),
             beneficiary,
             this.loggerService.getClassicLogger(),
-            this.configService.getAllCategories(),
+            categories,
             this.configService.getCurrencyConfig()
         );
     }
 
-    public getBeneficiaryProxyFacadeForAllCategories(beneficiary: Beneficiary) {
-        const beneficiaryProxyApi = this.getBeneficiaryProxyApiForAllCategories(beneficiary);
+    public getBeneficiaryProxyFacade(beneficiary: Beneficiary, categories = this.configService.getAllCategories()) {
+        const beneficiaryProxyApi = this.getBeneficiaryProxyApi(beneficiary, categories);
 
         return new BeneficiaryProxyFacade(
             beneficiaryProxyApi,
