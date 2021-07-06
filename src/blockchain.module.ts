@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
+import { ClusterCleanerService } from './cluster-cleaner.service';
 import { BlockchainService } from './blockchain.service';
 
 @Module({
-    providers: [BlockchainService],
-    exports: [BlockchainService],
+    providers: [ClusterCleanerService, BlockchainService],
+    exports: [ClusterCleanerService, BlockchainService],
 })
 export class BlockchainModule {}
