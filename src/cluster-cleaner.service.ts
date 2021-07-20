@@ -5,12 +5,8 @@ import { from, interval, zip, Observable } from 'rxjs';
 import { map, concatMap, filter, bufferCount, take, tap, reduce } from 'rxjs/operators';
 import { AppLoggerService } from '../../app-logger/app-logger.service';
 import { AppConfigService } from '../../app-config/app-config.service';
-import { InjectClassicModel } from '../../app-config/database.providers';
-import { classicModelsAliases } from '../../models';
-import { VendorModel } from '../../models/vendor';
 import { ClusterCleanerConfig, ClusterCleanerEvent, TokenClusterWithIndex } from './blockchain.interface';
 import { ReceiptResult } from '../../blockchain/blockchain_api/api';
-import { Beneficiary } from '../../models/beneficiary.entity';
 import { BlockchainCleanedCluster, CLUSTER_CLEAN_SEQUENCE } from '../../models/blockchain-cleaned-cluster.entity';
 import { SEQUELIZE } from '../../app-config/constants';
 
@@ -21,84 +17,33 @@ export class ClusterCleanerService {
         private readonly config: AppConfigService,
         @Inject(SEQUELIZE)
         private readonly sequelize: Sequelize,
-        @InjectClassicModel(classicModelsAliases.Vendor)
-        private readonly vendorRepository: VendorModel,
-        @InjectModel(Beneficiary)
-        private readonly beneficiaryRepository: typeof Beneficiary,
         @InjectModel(BlockchainCleanedCluster)
         private readonly blockchainCleanedClusterRepository: typeof BlockchainCleanedCluster
     ) {
         this.logger.setContext('cluster-cleaner');
     }
 
-    public async cleanVendorsTokens(config: ClusterCleanerConfig): Promise<ReceiptResult[]> {
-        const loggerMessage = 'cleanVendorTokens';
-
-        this.logger.log(`${loggerMessage} with config`, {
+    public async cleanTokens(bcAddresses: string[], config: ClusterCleanerConfig): Promise<ReceiptResult[]> {
+        this.logger.log(`cleaning ${bcAddresses} with config`, {
+            dryRun: false,
             ...config,
         });
-        const vendors = await this.vendorRepository.findAll();
-        const vendorsBcAddresses = vendors.map((v) => v.blockchainAddress);
 
-        const emptyTokenStream$ = await this.getEmptyTokenStream(vendorsBcAddresses, config);
-
-        return this.getCleanTokensResult(emptyTokenStream$, loggerMessage);
+        const emptyTokenStream$ = await this.getEmptyTokenStream(bcAddresses, config);
+        return this.getCleanTokensResult(emptyTokenStream$, 'cleanTokens');
     }
 
-    public async cleanVendorsTokensDryRun(config: ClusterCleanerConfig): Promise<ClusterCleanerEvent[]> {
-        const loggerMessage = 'cleanVendorTokensDryRun';
-
-        this.logger.log(`${loggerMessage} with config`, {
-            ...config,
-        });
-        const vendors = await this.vendorRepository.findAll();
-        const vendorsBcAddresses = vendors.map((v) => v.blockchainAddress);
-
-        const emptyTokenStream$ = await this.getEmptyTokenStream(vendorsBcAddresses, config);
-
-        return this.getCleanTokensDryRunResult(emptyTokenStream$, loggerMessage);
-    }
-
-    public async cleanBeneficiariesTokens(
-        beneficiariesIds: string[],
-        config: ClusterCleanerConfig
-    ): Promise<ReceiptResult[]> {
-        const loggerMessage = 'cleanBeneficiariesTokens';
-
-        this.logger.log(`${loggerMessage} with config`, {
-            ...config,
-        });
-        const beneficiaries = await this.beneficiaryRepository.findAll({
-            where: {
-                id: beneficiariesIds,
-            },
-        });
-        const beneficiariesBcAddresses = beneficiaries.map((b) => b.proxyContractAddress);
-
-        const emptyTokenStream$ = await this.getEmptyTokenStream(beneficiariesBcAddresses, config);
-
-        return this.getCleanTokensResult(emptyTokenStream$, loggerMessage);
-    }
-
-    public async cleanBeneficiariesTokensDryRun(
-        beneficiariesIds: string[],
+    public async cleanTokensDryRun(
+        bcAddresses: string[],
         config: ClusterCleanerConfig
     ): Promise<ClusterCleanerEvent[]> {
-        const loggerMessage = 'cleanBeneficiariesTokensDryRun';
-
-        this.logger.log(`${loggerMessage} with config`, {
+        this.logger.log(`cleaning (dryRun) ${bcAddresses} with config`, {
+            dryRun: true,
             ...config,
         });
-        const beneficiaries = await this.beneficiaryRepository.findAll({
-            where: {
-                id: beneficiariesIds,
-            },
-        });
-        const beneficiariesBcAddresses = beneficiaries.map((b) => b.proxyContractAddress);
 
-        const emptyTokenStream$ = await this.getEmptyTokenStream(beneficiariesBcAddresses, config);
-
-        return this.getCleanTokensDryRunResult(emptyTokenStream$, loggerMessage);
+        const emptyTokenStream$ = await this.getEmptyTokenStream(bcAddresses, config);
+        return this.getCleanTokensDryRunResult(emptyTokenStream$, 'cleanTokensDryRun');
     }
 
     public async getEmptyTokenStream(
@@ -181,7 +126,7 @@ export class ClusterCleanerService {
                         this.logger.getClassicLogger()
                     );
 
-                    await this.addInfoForCleanedClustersToDb(event, runId, false, JSON.stringify(receiptResult));
+                    await this.addInfoForCleanedClustersToDb(event, runId, false);
 
                     return receiptResult;
                 }),
@@ -222,19 +167,13 @@ export class ClusterCleanerService {
         return dbRes[0][0]['nextval'];
     }
 
-    private addInfoForCleanedClustersToDb(
-        clusterCleanerEvent: ClusterCleanerEvent,
-        runId: number,
-        dryRun: boolean,
-        receiptResult: string = null
-    ) {
+    private addInfoForCleanedClustersToDb(clusterCleanerEvent: ClusterCleanerEvent, runId: number, dryRun: boolean) {
         return this.blockchainCleanedClusterRepository.create({
             runId: runId,
             dryRun: dryRun,
             clusters: clusterCleanerEvent.clustersToClean.map((c) => c.id),
             bcAddress: clusterCleanerEvent.blockchainAddress,
             category: clusterCleanerEvent.category,
-            receiptResult: receiptResult,
         });
     }
 }
