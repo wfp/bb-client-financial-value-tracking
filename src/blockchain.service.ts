@@ -21,18 +21,25 @@ export class BlockchainService {
         this.loggerService.setContext('blockchain-service');
     }
 
-    public getBlockchainApiForAllCategories(): BuildingBlocksApi {
+    public getBlockchainApi(
+        isCriticalInstance = false,
+        categories = this.configService.getAllCategories()
+    ): BuildingBlocksApi {
         return new BuildingBlocksApi(
             new BlockchainConfig(this.configService.getBlockchainFacadeConfig().blockchain),
             this.loggerService.getClassicLogger(),
-            this.configService.getAllCategories(),
-            this.configService.getCurrencyConfig()
+            categories,
+            this.configService.getCurrencyConfig(),
+            isCriticalInstance
         );
     }
 
-    public getV2FacadeForAllCategories(): BuildingBlocksV2Facade {
+    public getV2Facade(
+        isCriticalInstance = false,
+        categories = this.configService.getAllCategories()
+    ): BuildingBlocksV2Facade {
         return new BuildingBlocksV2Facade(
-            this.getBlockchainApiForAllCategories(),
+            this.getBlockchainApi(isCriticalInstance, categories),
             this.configService.getBlockchainFacadeConfig(),
             this.models,
             null,
@@ -40,18 +47,27 @@ export class BlockchainService {
         );
     }
 
-    public getBeneficiaryProxyApiForAllCategories(beneficiary: Beneficiary) {
+    public getBeneficiaryProxyApi(
+        beneficiary: Beneficiary,
+        isCriticalInstance = false,
+        categories = this.configService.getAllCategories()
+    ) {
         return new BeneficiaryProxyApi(
             new BlockchainConfig(this.configService.getBlockchainFacadeConfig().blockchain),
             beneficiary,
             this.loggerService.getClassicLogger(),
-            this.configService.getAllCategories(),
-            this.configService.getCurrencyConfig()
+            categories,
+            this.configService.getCurrencyConfig(),
+            isCriticalInstance
         );
     }
 
-    public getBeneficiaryProxyFacadeForAllCategories(beneficiary: Beneficiary) {
-        const beneficiaryProxyApi = this.getBeneficiaryProxyApiForAllCategories(beneficiary);
+    public getBeneficiaryProxyFacade(
+        beneficiary: Beneficiary,
+        isCriticalInstance = false,
+        categories = this.configService.getAllCategories()
+    ) {
+        const beneficiaryProxyApi = this.getBeneficiaryProxyApi(beneficiary, isCriticalInstance, categories);
 
         return new BeneficiaryProxyFacade(
             beneficiaryProxyApi,
