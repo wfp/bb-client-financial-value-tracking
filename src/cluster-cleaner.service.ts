@@ -3,12 +3,12 @@ import { Injectable, Inject } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { from, interval, zip, Observable } from 'rxjs';
 import { map, concatMap, filter, bufferCount, take, tap, reduce } from 'rxjs/operators';
-import { AppLoggerService } from '../../app-logger/app-logger.service';
-import { AppConfigService } from '../../app-config/app-config.service';
+import { AppLoggerService } from '../app-logger/app-logger.service';
+import { AppConfigService } from '../app-config/app-config.service';
 import { ClusterCleanerConfig, ClusterCleanerEvent, TokenClusterWithIndex } from './blockchain.interface';
 import { ReceiptResult } from '../../blockchain/blockchain_api/api';
 import { BlockchainCleanedCluster, CLUSTER_CLEAN_SEQUENCE } from '../../models/blockchain-cleaned-cluster.entity';
-import { SEQUELIZE } from '../../app-config/constants';
+import { SEQUELIZE } from '../app-config/constants';
 
 @Injectable()
 export class ClusterCleanerService {

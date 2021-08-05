@@ -1,10 +1,10 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { AppConfigService } from '../../app-config/app-config.service';
-import { AppLoggerService } from '../../app-logger/app-logger.service';
+import { AppConfigService } from '../app-config/app-config.service';
+import { AppLoggerService } from '../app-logger/app-logger.service';
 import BuildingBlocksApi from '../../blockchain/blockchain_api/buildingBlocksApi';
 import { BlockchainConfig } from '../../blockchain/blockchain_api/api';
 import { BuildingBlocksV2Facade } from '../../blockchain/blockchain_api/facades/BuildingBlocksV2Facade';
-import { LEGACY_MODELS } from '../../app-config/constants';
+import { LEGACY_MODELS } from '../app-config/constants';
 import Models from '../../models';
 import BeneficiaryProxyApi from '../../blockchain/blockchain_api/beneficiaryProxyApi';
 import { BeneficiaryProxyFacade } from '../../blockchain/blockchain_api/facades/BeneficiaryProxyFacade';
