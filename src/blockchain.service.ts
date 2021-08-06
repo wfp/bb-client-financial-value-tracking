@@ -9,17 +9,17 @@ import Models from '../../models';
 import BeneficiaryProxyApi from '../../blockchain/blockchain_api/beneficiaryProxyApi';
 import { BeneficiaryProxyFacade } from '../../blockchain/blockchain_api/facades/BeneficiaryProxyFacade';
 import { Beneficiary } from '../../models/beneficiary.entity';
+import { InjectLogger } from '../app-logger/app-logger.decorator';
 
 @Injectable()
 export class BlockchainService {
     constructor(
+        @InjectLogger(BlockchainService.name)
         private readonly loggerService: AppLoggerService,
         private readonly configService: AppConfigService,
         @Inject(LEGACY_MODELS)
         private readonly models: Models
-    ) {
-        this.loggerService.setContext('blockchain-service');
-    }
+    ) {}
 
     public getBlockchainApi(
         isCriticalInstance = false,

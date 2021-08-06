@@ -9,19 +9,19 @@ import { ClusterCleanerConfig, ClusterCleanerEvent, TokenClusterWithIndex } from
 import { ReceiptResult } from '../../blockchain/blockchain_api/api';
 import { BlockchainCleanedCluster, CLUSTER_CLEAN_SEQUENCE } from '../../models/blockchain-cleaned-cluster.entity';
 import { SEQUELIZE } from '../app-config/constants';
+import { InjectLogger } from '../app-logger/app-logger.decorator';
 
 @Injectable()
 export class ClusterCleanerService {
     constructor(
+        @InjectLogger(ClusterCleanerService.name)
         private readonly logger: AppLoggerService,
         private readonly config: AppConfigService,
         @Inject(SEQUELIZE)
         private readonly sequelize: Sequelize,
         @InjectModel(BlockchainCleanedCluster)
         private readonly blockchainCleanedClusterRepository: typeof BlockchainCleanedCluster
-    ) {
-        this.logger.setContext('cluster-cleaner');
-    }
+    ) {}
 
     public async cleanTokens(bcAddresses: string[], config: ClusterCleanerConfig): Promise<ReceiptResult[]> {
         this.logger.log(`cleaning ${bcAddresses} with config`, {
