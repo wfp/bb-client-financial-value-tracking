@@ -6,7 +6,7 @@ import { BlockchainConfig } from '../../blockchain/blockchain_api/api';
 import { BuildingBlocksV2Facade } from '../../blockchain/blockchain_api/facades/BuildingBlocksV2Facade';
 import { LEGACY_MODELS } from '../app-config/constants';
 import Models from '../../models';
-import BeneficiaryProxyApi from '../../blockchain/blockchain_api/beneficiaryProxyApi';
+import WalletProxyApi from '../../blockchain/blockchain_api/walletProxyApi';
 import { BeneficiaryProxyFacade } from '../../blockchain/blockchain_api/facades/BeneficiaryProxyFacade';
 import { Beneficiary } from '../../models/beneficiary.entity';
 import { InjectLogger } from '../app-logger/app-logger.decorator';
@@ -41,7 +41,7 @@ export class BlockchainService {
     }
 
     public getBeneficiaryProxyApi(beneficiary: Beneficiary, categories = this.configService.getAllCategories()) {
-        return new BeneficiaryProxyApi(
+        return new WalletProxyApi(
             new BlockchainConfig(this.configService.getBlockchainFacadeConfig().blockchain),
             beneficiary,
             this.loggerService.getClassicLogger(),
