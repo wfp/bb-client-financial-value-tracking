@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+
 import { AppConfigService } from '../app-config/app-config.service';
 import { AppLoggerService } from '../app-logger/app-logger.service';
 import BuildingBlocksApi from '../../blockchain/blockchain_api/buildingBlocksApi';
