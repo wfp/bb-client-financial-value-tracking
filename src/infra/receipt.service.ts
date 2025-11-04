@@ -3,12 +3,7 @@ import { InjectModel } from '@nestjs/sequelize';
 import { type Hash, type TransactionReceipt } from 'viem';
 import * as retry from 'async-retry';
 
-import {
-    RECEIPT_FETCH_INTERVAL,
-    RECEIPT_FETCH_RETRIES,
-    DB_QUERY_TIMEOUT,
-    BLOCKCHAIN_FALLBACK_EVERY_NTH_ATTEMPT,
-} from '../blockchain.const';
+import { RECEIPT_FETCH_RETRIES, DB_QUERY_TIMEOUT, BLOCKCHAIN_FALLBACK_EVERY_NTH_ATTEMPT } from '../blockchain.const';
 import { AppLoggerService } from '../../app-logger/app-logger.service';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
 import { DatabaseTransactionReceipt } from '../../../models/transactionReceipt.entity';
@@ -50,7 +45,7 @@ export class ReceiptService {
         interval?: number,
         retries?: number
     ): Promise<TransactionReceipt | null> {
-        const fetchInterval = interval ?? RECEIPT_FETCH_INTERVAL;
+        const fetchInterval = interval ?? this.blockchainConfigService.getReceiptFetchInterval();
         const fetchRetries = retries ?? RECEIPT_FETCH_RETRIES;
 
         this.appLoggerService.debug('Getting receipt from blockchain with retry', {
@@ -114,7 +109,7 @@ export class ReceiptService {
         interval?: number,
         retries?: number
     ): Promise<TransactionReceipt | null> {
-        const fetchInterval = interval ?? RECEIPT_FETCH_INTERVAL;
+        const fetchInterval = interval ?? this.blockchainConfigService.getReceiptFetchInterval();
         const fetchRetries = retries ?? RECEIPT_FETCH_RETRIES;
 
         this.appLoggerService.debug('Getting receipt from database with blockchain fallback', {

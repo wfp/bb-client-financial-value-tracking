@@ -17,8 +17,10 @@ import { AppLoggerService } from '../../app-logger/app-logger.service';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
 import { NonceService } from './nonce.service';
 import { ClientService } from './client.service';
+import { BlockchainConfigService } from './blockchain-config.service';
 import { WRITE_READ_OPERATIONS_RETRY_COUNT, WRITE_READ_OPERATIONS_RETRY_DELAY } from '../blockchain.const';
 import { ParityAbiService } from '../abi/parity-abi.service';
+import { EthAbiService } from '../abi/eth-abi.service';
 import { BlockReceiptResult } from '../blockchain.types';
 
 @Injectable()
@@ -28,7 +30,9 @@ export class OperationService {
         private readonly appLoggerService: AppLoggerService,
         private readonly blockchainClientService: ClientService,
         private readonly nonceService: NonceService,
-        private readonly parityAbiService: ParityAbiService
+        private readonly blockchainConfigService: BlockchainConfigService,
+        private readonly parityAbiService: ParityAbiService,
+        private readonly ethAbiService: EthAbiService
     ) {}
 
     private isNonRetriableReadError(error: any): boolean {
@@ -434,6 +438,9 @@ export class OperationService {
         const startTime = Date.now();
         this.appLoggerService.debug('BlockchainOperationService.getBlockReceipts called', { blockNumber });
 
+        const method = this.blockchainConfigService.getBlockReceiptsMethod();
+        this.appLoggerService.debug('Using getBlockReceipts method', { method });
+
         try {
             const receipts = await retry(
                 async (bail, attempt) => {
@@ -441,7 +448,12 @@ export class OperationService {
                         this.appLoggerService.debug(`Retrying getBlockReceipts, attempt ${attempt}`, { blockNumber });
                     }
 
-                    return this.parityAbiService.getBlockReceipts(blockNumber);
+                    // Choose the appropriate ABI service based on config
+                    if (method === 'eth') {
+                        return this.ethAbiService.getBlockReceipts(blockNumber);
+                    } else {
+                        return this.parityAbiService.getBlockReceipts(blockNumber);
+                    }
                 },
                 {
                     retries: WRITE_READ_OPERATIONS_RETRY_COUNT,
@@ -450,6 +462,7 @@ export class OperationService {
                     onRetry: (error, attempt) => {
                         this.appLoggerService.warn(`getBlockReceipts retry attempt ${attempt}`, {
                             blockNumber,
+                            method,
                             error,
                         });
                     },
@@ -459,6 +472,7 @@ export class OperationService {
             const duration = Date.now() - startTime;
             this.appLoggerService.debug('getBlockReceipts completed', {
                 blockNumber,
+                method,
                 receiptsCount: receipts?.length || 0,
                 duration,
             });
@@ -468,6 +482,7 @@ export class OperationService {
             const duration = Date.now() - startTime;
             this.appLoggerService.error('getBlockReceipts failed', {
                 blockNumber,
+                method,
                 duration,
                 error,
             });

@@ -24,11 +24,14 @@ export interface BlockchainConfig {
     contractAddress?: string;
     nonceResolver?: string;
     receiptFetcher?: string;
+    getBlockReceiptsMethod?: 'eth' | 'parity';
+    receiptFetchInterval?: string;
     systemRegistrarContractAddress?: string;
     tokenFactoryContractAddress?: string;
     walletFactoryContractAddress?: string;
     categoryToTokenId?: string;
     receiptObserverInterval?: number;
+    autoFundAccounts?: 'true' | 'false';
 }
 
 // ============================================================================

@@ -84,4 +84,18 @@ export class BlockchainConfigService {
         }
         return 'blockchain';
     }
+
+    shouldAutoFundAccounts(): boolean {
+        return this.configService.get<string>('blockchain.autoFundAccounts') === 'true';
+    }
+
+    getBlockReceiptsMethod(): 'eth' | 'parity' {
+        const method = this.configService.get<'eth' | 'parity'>('blockchain.getBlockReceiptsMethod');
+        return method || 'parity'; // Default to 'parity' for backward compatibility
+    }
+
+    getReceiptFetchInterval(): number {
+        const interval = this.configService.get<string>('blockchain.receiptFetchInterval');
+        return interval ? Number(interval) : 2500; // Default to 2500ms (2.5 seconds)
+    }
 }
