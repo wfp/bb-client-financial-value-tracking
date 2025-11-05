@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Address } from 'viem';
-import { keccak256, toBytes } from 'viem';
+import { createPublicClient, http, keccak256, toBytes } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
 import Crypto from '../../../crypto';
@@ -42,6 +42,12 @@ export class UserAccountService {
             this.appLoggerService.debug('UserAccount.prepareAccountData result', {
                 blockchainAddress: result.blockchainAddress,
             });
+
+            // Auto-fund account if configured (for Anvil in tests)
+            if (this.blockchainConfigService.shouldAutoFundAccounts()) {
+                await this.fundAccountIfNeeded(result.blockchainAddress);
+            }
+
             return result;
         } catch (error) {
             this.appLoggerService.error('Error while preparing account data', {
@@ -50,6 +56,30 @@ export class UserAccountService {
             });
             throw error;
         }
+    }
+
+    /**
+     * Fund an account using Anvil's anvil_setBalance RPC method.
+     * This is necessary for Anvil because randomly generated accounts start with 0 ETH,
+     * which causes gas estimation to fail. Uses instant balance setting (no transaction needed).
+     * Only called when blockchain.autoFundAccounts is true (test environments with Anvil).
+     */
+    private async fundAccountIfNeeded(address: Address): Promise<void> {
+        const rpcUrl = this.blockchainConfigService.getParityUrl();
+        const publicClient = createPublicClient({
+            transport: http(rpcUrl),
+        });
+
+        // Use Anvil's anvil_setBalance for instant funding (no transaction needed)
+        const balance = BigInt(100) * BigInt(10 ** 18); // 100 ETH in wei
+        await publicClient.request({
+            method: 'anvil_setBalance' as any,
+            params: [address, `0x${balance.toString(16)}`] as any,
+        });
+
+        this.appLoggerService.debug('Set account balance to 100 ETH using anvil_setBalance', {
+            address,
+        });
     }
 
     async assignProxyWallet(user: any, role: 'VENDOR' | 'BENEFICIARY'): Promise<Address> {

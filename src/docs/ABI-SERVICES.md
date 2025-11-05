@@ -19,7 +19,8 @@ ABI services provide typed interfaces to Ethereum smart contracts. They are **in
 | **ProxyWalletAbiService** | ProxyWallet | Wallet operations (execute calls) |
 | **WalletFactoryAbiService** | WalletFactory | Wallet creation |
 | **TokenFactoryAbiService** | TokenFactory | Token deployment |
-| **ParityAbiService** | N/A | Direct RPC calls (block receipts) |
+| **ParityAbiService** | N/A | Direct RPC calls (parity_getBlockReceipts) |
+| **EthAbiService** | N/A | Direct RPC calls (eth_getBlockReceipts) |
 
 ---
 
@@ -284,16 +285,18 @@ const hash = await tokenFactoryAbiService.newExpiringToken({
 
 ## 6. ParityAbiService
 
-**Purpose:** Direct RPC calls (not a smart contract).
+**Purpose:** Direct RPC calls using Parity-specific methods (not a smart contract).
 
 **Location:** `abi/parity-abi.service.ts`
 
 **Contract:** N/A (RPC only)
 
+**Note:** This service will be deprecated in the future as Parity/OpenEthereum is no longer actively maintained.
+
 ### Methods
 
 #### getBlockReceipts(blockNumber): BlockReceiptResult[]
-Gets all transaction receipts in a block.
+Gets all transaction receipts in a block using `parity_getBlockReceipts`.
 
 ```typescript
 const receipts = await parityAbiService.getBlockReceipts('12345');
@@ -301,7 +304,43 @@ const receipts = await parityAbiService.getBlockReceipts('12345');
 // Returns array of receipts
 ```
 
-**Use Case:** Used by BlockchainObserver worker to populate receipt database.
+**Use Case:** Used by BlockchainObserver worker to populate receipt database when configured with `getBlockReceiptsMethod: 'parity'`.
+
+---
+
+## 7. EthAbiService
+
+**Purpose:** Direct RPC calls using standard Ethereum methods (not a smart contract).
+
+**Location:** `abi/eth-abi.service.ts`
+
+**Contract:** N/A (RPC only)
+
+### Methods
+
+#### getBlockReceipts(blockNumber): BlockReceiptResult[]
+Gets all transaction receipts in a block using `eth_getBlockReceipts`.
+
+```typescript
+const receipts = await ethAbiService.getBlockReceipts('12345');
+
+// Returns array of receipts
+```
+
+**Features:**
+- Uses standard `eth_getBlockReceipts` RPC method (supported by Besu, Geth, and other modern clients)
+- Automatic fallback to individual receipt fetching if batch method not supported
+- Returns consistent format with ParityAbiService
+
+**Use Case:** Used by BlockchainObserver worker to populate receipt database when configured with `getBlockReceiptsMethod: 'eth'`.
+
+**Configuration:**
+Set via environment variable or Azure configuration:
+```bash
+ETHEREUM_GET_BLOCK_RECEIPTS_METHOD=eth
+# or
+wfp.blockchain.getBlockReceiptsMethod=eth
+```
 
 ---
 

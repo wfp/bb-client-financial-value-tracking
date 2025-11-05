@@ -19,6 +19,7 @@ import { TokenFactoryAbiService } from '../abi/token-factory-abi.service';
 import { ExpiringTokenAbiService, TokenAccounting } from '../abi/expiring-token-abi.service';
 import { BlockchainConfigService } from './blockchain-config.service';
 import { CommonService } from './common.service';
+import { ReceiptService } from './receipt.service';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
 import { BigNumber } from '../../../utils/bigNumber';
 import { BlockchainRoles } from '../blockchain.roles';
@@ -38,6 +39,7 @@ export class TokenService {
         private readonly expiringTokenAbiService: ExpiringTokenAbiService,
         private readonly blockchainConfigService: BlockchainConfigService,
         private readonly blockchainCommonService: CommonService,
+        private readonly receiptService: ReceiptService,
         private readonly appConfigService: AppConfigService,
         @InjectModel(EntitlementToken)
         private readonly entitlementTokenRepository: typeof EntitlementToken
@@ -366,6 +368,9 @@ export class TokenService {
             clusterId,
             symbol,
         });
+
+        // Wait for transaction to be mined before reading token address
+        await this.receiptService.getTransactionReceipt(hash);
 
         // Get the deployed token address using organization contract
         const tokenAddress = await this.organizationAbiService.getTokenById(clusterId);

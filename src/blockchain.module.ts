@@ -7,6 +7,7 @@ import { OrganizationAbiService } from './abi/organization-abi.service';
 import { WalletFactoryAbiService } from './abi/wallet-factory-abi.service';
 import { ProxyWalletAbiService } from './abi/proxy-wallet-abi.service';
 import { ParityAbiService } from './abi/parity-abi.service';
+import { EthAbiService } from './abi/eth-abi.service';
 import { BlockchainConfigService } from './infra/blockchain-config.service';
 import { NonceService } from './infra/nonce.service';
 import { UsedNonceService } from './infra/used-nonce.service';
@@ -35,6 +36,7 @@ import { BlockchainNetworkService } from './domain/blockchain-network.service';
         ProxyWalletAbiService,
         ExpiringTokenAbiService,
         ParityAbiService,
+        EthAbiService,
         BlockchainConfigService,
         NonceService,
         UsedNonceService,
