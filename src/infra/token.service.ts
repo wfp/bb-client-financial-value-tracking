@@ -400,9 +400,7 @@ export class TokenService {
 
     private decodeMetadata(encoded: string): any {
         if (!encoded) return {};
-        const jsonString = (
-            encoded.startsWith('0x') ? Buffer.from(encoded.slice(2), 'hex').toString('utf8') : encoded
-        ).replace(/\u0000/g, '');
+        const jsonString = Buffer.from(encoded.slice(2), 'hex').toString('utf8').replace(/\u0000/g, '');
         return JSON.parse(jsonString);
     }
 

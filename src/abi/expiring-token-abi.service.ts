@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Address, Hash } from 'viem';
-import { keccak256, toBytes } from 'viem';
+import { keccak256, toBytes, stringToHex } from 'viem';
 
 import { AppLoggerService } from '../../app-logger/app-logger.service';
 import { OperationService } from '../infra/operation.service';
@@ -58,7 +58,7 @@ export class ExpiringTokenAbiService {
             abi: expiringTokenAbi,
             address: params.tokenAddress,
             functionName: 'setMetadata',
-            args: [JSON.stringify(params.metadata)],
+            args: [stringToHex(JSON.stringify(params.metadata))],
         });
         this.appLoggerService.debug('ExpiringTokenAbi.setMetadata result', { hash });
         return hash;
