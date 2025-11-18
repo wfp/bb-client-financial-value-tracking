@@ -101,6 +101,16 @@ export class NonceService {
         return mutex;
     }
 
+    async isAddressBlocked(address: Address): Promise<boolean> {
+        const lowerAddress = address.toLowerCase() as Address;
+
+        const blockedRecord = await this.blockchainAddressNonceRepository.findOne({
+            where: { blockchainAddress: lowerAddress, blocked: true },
+        });
+
+        return blockedRecord !== null;
+    }
+
     async onTransactionFailed(senderAddress: Address, reason: string): Promise<void> {
         const lowerSenderAddress = senderAddress.toLowerCase();
 
@@ -274,6 +284,7 @@ export class NonceService {
     async getNonceFromBlockchain(senderAddress: Address): Promise<number> {
         const startTime = Date.now();
         const lowerAddress = senderAddress.toLowerCase() as Address;
+
         this.appLoggerService.log('NonceService.getNonceFromBlockchain called', { address: lowerAddress });
 
         const publicClient = this.blockchainClientService.getPublicClient();

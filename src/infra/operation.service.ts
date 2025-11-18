@@ -22,6 +22,7 @@ import { WRITE_READ_OPERATIONS_RETRY_COUNT, WRITE_READ_OPERATIONS_RETRY_DELAY } 
 import { ParityAbiService } from '../abi/parity-abi.service';
 import { EthAbiService } from '../abi/eth-abi.service';
 import { BlockReceiptResult } from '../blockchain.types';
+import { AddressBlockedException } from '../exception/address-blocked.exception';
 
 @Injectable()
 export class OperationService {
@@ -68,9 +69,24 @@ export class OperationService {
         >
     ): Promise<Hash> {
         const startTime = Date.now();
+        const walletClient = this.blockchainClientService.getWalletClient(privateKey);
+        const senderAddress = walletClient.account.address;
+
+        // Check if address is blocked before attempting any operations
+        const isBlocked = await this.nonceService.isAddressBlocked(senderAddress);
+        if (isBlocked) {
+            this.appLoggerService.error('Blockchain write operation blocked - address is blocked', {
+                functionName: params.functionName,
+                address: params.address,
+                senderAddress,
+            });
+            throw new AddressBlockedException(senderAddress);
+        }
+
         this.appLoggerService.info('Blockchain write operation starting', {
             functionName: params.functionName,
             address: params.address,
+            senderAddress,
             argsCount: Array.isArray(params.args) ? params.args.length : 0,
         });
 
@@ -84,15 +100,13 @@ export class OperationService {
                         });
                     }
 
-                    const walletClient = this.blockchainClientService.getWalletClient(privateKey);
-
                     // Use DB nonce for first attempt, then fallback to blockchain nonce
                     // This provides self-healing if DB and blockchain nonces are out of sync
                     const nonceSource = attempt > 1 ? 'blockchain' : 'database';
                     const nonce =
                         nonceSource === 'database'
-                            ? await this.nonceService.getNextNonce(walletClient.account.address)
-                            : await this.nonceService.getNonceFromBlockchain(walletClient.account.address);
+                            ? await this.nonceService.getNextNonce(senderAddress)
+                            : await this.nonceService.getNonceFromBlockchain(senderAddress);
 
                     this.appLoggerService.debug('Using nonce for transaction', {
                         functionName: params.functionName,
@@ -100,7 +114,7 @@ export class OperationService {
                         attempt,
                         nonce,
                         source: nonceSource,
-                        senderAddress: walletClient.account.address,
+                        senderAddress,
                     });
 
                     return walletClient.writeContract({
@@ -141,8 +155,6 @@ export class OperationService {
             return hash;
         } catch (error) {
             const duration = Date.now() - startTime;
-            const walletClient = this.blockchainClientService.getWalletClient(privateKey);
-            const senderAddress = walletClient.account.address;
 
             this.appLoggerService.error('Blockchain write operation failed after all retries', {
                 functionName: params.functionName,
