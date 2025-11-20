@@ -71,7 +71,7 @@ export class WalletService {
         const categoriesConfig = this.appConfigService.getCategoryConfig();
         const tokensPerCategory = await this.tokenService.getTokensPerCategory(
             categoriesConfig.map((item) => item.category),
-            ExpirationTokenTypes.all
+            ExpirationTokenTypes.active
         );
         const entries: BalanceEntry[] = [];
         for (const categoryTokens of tokensPerCategory) {
