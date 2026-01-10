@@ -100,20 +100,14 @@ export class OperationService {
                         });
                     }
 
-                    // Use DB nonce for first attempt, then fallback to blockchain nonce
-                    // This provides self-healing if DB and blockchain nonces are out of sync
-                    const nonceSource = attempt > 1 ? 'blockchain' : 'database';
-                    const nonce =
-                        nonceSource === 'database'
-                            ? await this.nonceService.getNextNonce(senderAddress)
-                            : await this.nonceService.getNonceFromBlockchain(senderAddress);
+                    const nonce = await this.nonceService.getNextNonce(senderAddress);
 
                     this.appLoggerService.debug('Using nonce for transaction', {
                         functionName: params.functionName,
                         address: params.address,
                         attempt,
                         nonce,
-                        source: nonceSource,
+                        source: 'database',
                         senderAddress,
                     });
 

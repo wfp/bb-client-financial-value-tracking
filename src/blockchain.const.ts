@@ -1,6 +1,6 @@
-// Write read operations retry settings
-export const WRITE_READ_OPERATIONS_RETRY_COUNT = 40;
-export const WRITE_READ_OPERATIONS_RETRY_DELAY = 100; // 100ms
+// Write read operations retry settings - 500ms * 20 = 10 seconds - time should be higher than block time (5s)
+export const WRITE_READ_OPERATIONS_RETRY_COUNT = 20;
+export const WRITE_READ_OPERATIONS_RETRY_DELAY = 500; // 500ms
 
 // Receipt fetcher retry settings
 export const RECEIPT_FETCH_RETRIES = 100;
