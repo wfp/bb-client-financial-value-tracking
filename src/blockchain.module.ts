@@ -23,6 +23,7 @@ import { CommonService } from './infra/common.service';
 import { UserAccountService } from './infra/user-account.service';
 import { OperationService } from './infra/operation.service';
 import { ReceiptService } from './infra/receipt.service';
+import { ErrorClassifierService } from './infra/error-classifier.service';
 import { BlockchainNetworkService } from './domain/blockchain-network.service';
 
 @Module({
@@ -30,6 +31,7 @@ import { BlockchainNetworkService } from './domain/blockchain-network.service';
         ClientService,
         OperationService,
         ReceiptService,
+        ErrorClassifierService,
         OrganizationAbiService,
         WalletFactoryAbiService,
         TokenFactoryAbiService,

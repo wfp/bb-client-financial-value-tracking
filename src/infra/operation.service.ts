@@ -18,6 +18,7 @@ import { InjectLogger } from '../../app-logger/app-logger.decorator';
 import { NonceService } from './nonce.service';
 import { ClientService } from './client.service';
 import { BlockchainConfigService } from './blockchain-config.service';
+import { ErrorClassifierService } from './error-classifier.service';
 import { WRITE_READ_OPERATIONS_RETRY_COUNT, WRITE_READ_OPERATIONS_RETRY_DELAY } from '../blockchain.const';
 import { ParityAbiService } from '../abi/parity-abi.service';
 import { EthAbiService } from '../abi/eth-abi.service';
@@ -32,29 +33,10 @@ export class OperationService {
         private readonly blockchainClientService: ClientService,
         private readonly nonceService: NonceService,
         private readonly blockchainConfigService: BlockchainConfigService,
+        private readonly errorClassifierService: ErrorClassifierService,
         private readonly parityAbiService: ParityAbiService,
         private readonly ethAbiService: EthAbiService
     ) {}
-
-    private isNonRetriableReadError(error: any): boolean {
-        // Check error code at multiple nesting levels (viem errors can be deeply nested)
-        const code = error?.code || error?.cause?.code || error?.cause?.cause?.code;
-
-        // -32015: VM execution error (contract reverts like "Organization: unknown token")
-        // This means the smart contract explicitly rejected the call
-        if (code === -32015) return true;
-
-        // -32000: execution reverted (generic revert without specific message)
-        if (code === -32000) return true;
-
-        // -32602: Invalid params (wrong function arguments)
-        if (code === -32602) return true;
-
-        // -32601: Method not found (function doesn't exist in contract)
-        if (code === -32601) return true;
-
-        return false;
-    }
 
     async walletClientWriteContract<
         const abi extends Abi | readonly unknown[],
@@ -111,12 +93,29 @@ export class OperationService {
                         senderAddress,
                     });
 
-                    return walletClient.writeContract({
-                        ...params,
-                        account: walletClient.account,
-                        chain: walletClient.chain,
-                        nonce,
-                    } as any);
+                    try {
+                        return await walletClient.writeContract({
+                            ...params,
+                            account: walletClient.account,
+                            chain: walletClient.chain,
+                            nonce,
+                        } as any);
+                    } catch (error) {
+                        // Only retry on retriable errors (network issues, "already imported")
+                        // All other errors are non-retriable to avoid wasting nonces
+                        if (!this.errorClassifierService.isRetriableWriteError(error)) {
+                            this.appLoggerService.error(
+                                'Non-retriable write error detected, bailing',
+                                {
+                                    functionName: params.functionName,
+                                    address: params.address,
+                                    error,
+                                }
+                            );
+                            bail(error);
+                        }
+                        throw error;
+                    }
                 },
                 {
                     retries: WRITE_READ_OPERATIONS_RETRY_COUNT,
@@ -199,7 +198,7 @@ export class OperationService {
                     } catch (error) {
                         // Don't retry logical errors (contract reverts, invalid params, etc.)
                         // These represent permanent conditions that won't change with retries
-                        if (this.isNonRetriableReadError(error)) {
+                        if (!this.errorClassifierService.isRetriableReadError(error)) {
                             this.appLoggerService.debug(
                                 'Non-retriable error detected in publicClientReadContract, bailing',
                                 {
@@ -285,7 +284,7 @@ export class OperationService {
                     } catch (error) {
                         // Don't retry logical errors (contract reverts, invalid params, etc.)
                         // These represent permanent conditions that won't change with retries
-                        if (this.isNonRetriableReadError(error)) {
+                        if (!this.errorClassifierService.isRetriableReadError(error)) {
                             this.appLoggerService.debug(
                                 'Non-retriable error detected in archiveClientReadContract, bailing',
                                 {
