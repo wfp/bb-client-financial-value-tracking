@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Address } from 'viem';
-import * as retry from 'async-retry';
+import retry from 'async-retry';
 import { Mutex } from 'async-mutex';
 
 import { classicModelsAliases } from '../../../models';

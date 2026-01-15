@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Block } from 'viem';
-import * as moment from 'moment';
+import moment from 'moment';
 
 import { AppLoggerService } from '../../app-logger/app-logger.service';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
