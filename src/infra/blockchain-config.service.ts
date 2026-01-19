@@ -98,4 +98,9 @@ export class BlockchainConfigService {
         const interval = this.configService.get<string>('blockchain.receiptFetchInterval');
         return interval ? Number(interval) : 2500; // Default to 2500ms (2.5 seconds)
     }
+
+    getClientType(): 'besu' | 'parity' {
+        const clientType = this.configService.get<'besu' | 'parity'>('blockchain.clientType');
+        return clientType || 'parity'; // Default to 'parity' for backward compatibility
+    }
 }
