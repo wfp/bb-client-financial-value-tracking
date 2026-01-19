@@ -104,14 +104,11 @@ export class OperationService {
                         // Only retry on retriable errors (network issues, "already imported")
                         // All other errors are non-retriable to avoid wasting nonces
                         if (!this.errorClassifierService.isRetriableWriteError(error)) {
-                            this.appLoggerService.error(
-                                'Non-retriable write error detected, bailing',
-                                {
-                                    functionName: params.functionName,
-                                    address: params.address,
-                                    error,
-                                }
-                            );
+                            this.appLoggerService.error('Non-retriable write error detected, bailing', {
+                                functionName: params.functionName,
+                                address: params.address,
+                                error,
+                            });
                             bail(error);
                         }
                         throw error;

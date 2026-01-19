@@ -118,7 +118,11 @@ export class ErrorClassifierService {
         return false;
     }
 
-    private isRetriableByCode(code: number, clientType: BlockchainClientType, operationType: 'read' | 'write'): boolean {
+    private isRetriableByCode(
+        code: number,
+        clientType: BlockchainClientType,
+        operationType: 'read' | 'write'
+    ): boolean {
         if (clientType === 'besu') {
             return this.isRetriableBesuError(code, operationType);
         }
