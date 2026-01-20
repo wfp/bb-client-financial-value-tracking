@@ -97,6 +97,11 @@ export class ErrorClassifierService {
     }
 
     isRetriableWriteError(error: any): boolean {
+        // When retryOnSpecificErrors is disabled, retry on all errors (old behavior)
+        if (!this.blockchainConfigService.retryOnSpecificErrors()) {
+            return true;
+        }
+
         const clientType = this.blockchainConfigService.getClientType();
         const code = this.extractErrorCode(error);
         const message = this.extractErrorMessage(error);

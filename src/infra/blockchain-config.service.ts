@@ -103,4 +103,9 @@ export class BlockchainConfigService {
         const clientType = this.configService.get<'besu' | 'parity'>('blockchain.clientType');
         return clientType || 'parity'; // Default to 'parity' for backward compatibility
     }
+
+    retryOnSpecificErrors(): boolean {
+        const value = this.configService.get<string>('blockchain.retryOnSpecificErrors');
+        return value === 'true'; // Default to false for backward compatibility (retry on all errors)
+    }
 }
