@@ -174,17 +174,21 @@ export class BlockchainBeneficiaryService {
         return proxyAddress;
     }
 
-    async authorize(params: { proxyContractAddress: Address; blockchainAddress: Address }) {
+    async authorize(params: { proxyContractAddress: Address; blockchainAddress: Address; beneficiaryId?: string }) {
         const startTime = Date.now();
-        this.appLoggerService.debug('BeneficiaryBlockchain.authorize called');
+        this.appLoggerService.debug('BeneficiaryBlockchain.authorize called', {
+            beneficiaryId: params.beneficiaryId,
+        });
         const result = await this.userAccountService.authorize({
             proxyContractAddress: params.proxyContractAddress,
             blockchainAddress: params.blockchainAddress,
             role: BENEFICIARY_ROLE,
+            beneficiaryId: params.beneficiaryId,
         });
         const duration = Date.now() - startTime;
         this.appLoggerService.log('BeneficiaryBlockchain.authorize completed', {
             proxyContractAddress: params.proxyContractAddress,
+            beneficiaryId: params.beneficiaryId,
             duration,
         });
         return result;

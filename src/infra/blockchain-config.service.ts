@@ -108,4 +108,9 @@ export class BlockchainConfigService {
         const value = this.configService.get<string>('blockchain.retryOnSpecificErrors');
         return value === 'true'; // Default to false for backward compatibility (retry on all errors)
     }
+
+    shouldQueueFailedAuthorizations(): boolean {
+        const value = this.configService.get<string>('blockchain.queueFailedAuthorizations');
+        return value === 'true';
+    }
 }
