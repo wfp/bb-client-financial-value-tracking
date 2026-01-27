@@ -55,6 +55,7 @@ import { AppConfigService } from '../../app-config/app-config.service';
 import { BlockchainTokenService } from './blockchain-token.service';
 import { ReceiptService } from '../infra/receipt.service';
 import { TokenUsed } from '../tokens/token.types';
+import { ProxyWalletAbiService } from '../abi/proxy-wallet-abi.service';
 
 const BENEFICIARY_ROLE = 'BENEFICIARY';
 
@@ -71,6 +72,7 @@ export class BlockchainBeneficiaryService {
         private readonly blockchainCommonService: CommonService,
         private readonly receiptService: ReceiptService,
         private readonly userAccountService: UserAccountService,
+        private readonly proxyWalletAbiService: ProxyWalletAbiService,
         @InjectClassicModel(classicModelsAliases.Transaction)
         private readonly transactionRepository: TransactionModel,
         @InjectClassicModel(classicModelsAliases.Vendor)
@@ -189,6 +191,28 @@ export class BlockchainBeneficiaryService {
         this.appLoggerService.log('BeneficiaryBlockchain.authorize completed', {
             proxyContractAddress: params.proxyContractAddress,
             beneficiaryId: params.beneficiaryId,
+            duration,
+        });
+        return result;
+    }
+
+    async isAuthorized(params: { proxy: Address; owner: Address }): Promise<boolean> {
+        const startTime = Date.now();
+        this.appLoggerService.debug('BeneficiaryBlockchain.isAuthorized called', {
+            proxy: params.proxy,
+            owner: params.owner,
+        });
+        const organizationAddress = this.blockchainConfigService.getContractAddress() as Address;
+        const result = await this.proxyWalletAbiService.isAuthorized({
+            proxy: params.proxy,
+            organization: organizationAddress,
+            owner: params.owner,
+        });
+        const duration = Date.now() - startTime;
+        this.appLoggerService.debug('BeneficiaryBlockchain.isAuthorized result', {
+            proxy: params.proxy,
+            owner: params.owner,
+            isAuthorized: result,
             duration,
         });
         return result;
