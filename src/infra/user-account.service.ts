@@ -19,6 +19,7 @@ import {
     FailedBeneficiaryReauthorization,
     FailedBeneficiaryReauthorizationStatus,
 } from '../../../models/failed-beneficiary-reauthorization.entity';
+import { DatabaseTransactionReceipt } from '../../../models/transactionReceipt.entity';
 
 @Injectable()
 export class UserAccountService {
@@ -31,7 +32,9 @@ export class UserAccountService {
         private readonly receiptService: ReceiptService,
         private readonly blockchainCommonService: CommonService,
         @InjectModel(FailedBeneficiaryReauthorization)
-        private readonly failedBeneficiaryReauthorizationRepository: typeof FailedBeneficiaryReauthorization
+        private readonly failedBeneficiaryReauthorizationRepository: typeof FailedBeneficiaryReauthorization,
+        @InjectModel(DatabaseTransactionReceipt)
+        private readonly databaseTransactionReceiptRepository: typeof DatabaseTransactionReceipt
     ) {}
 
     async prepareAccountData(): Promise<AccountCreationData> {
@@ -102,6 +105,21 @@ export class UserAccountService {
         return proxy;
     }
 
+    private async markReceiptForRetention(hash: Address): Promise<void> {
+        try {
+            await this.databaseTransactionReceiptRepository.update(
+                { retain: true },
+                { where: { transactionHash: hash } }
+            );
+            this.appLoggerService.log('Marked receipt for retention', { hash });
+        } catch (error) {
+            this.appLoggerService.error('Failed to mark receipt for retention', {
+                hash,
+                error: error?.message || String(error),
+            });
+        }
+    }
+
     private async validateTransactionReceipt(
         hash: Address,
         operationType: string,
@@ -129,6 +147,7 @@ export class UserAccountService {
                 operation: operationType,
                 ...context,
             });
+            await this.markReceiptForRetention(hash);
             const error = new TransactionFailedException(operationType, hash, receipt.status);
             await this.handleAuthorizationFailure(context, error);
             return null;
