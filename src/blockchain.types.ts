@@ -35,6 +35,7 @@ export interface BlockchainConfig {
     categoryToTokenId?: string;
     receiptObserverInterval?: number;
     autoFundAccounts?: 'true' | 'false';
+    gasEstimationMultiplier?: string;
 }
 
 // ============================================================================

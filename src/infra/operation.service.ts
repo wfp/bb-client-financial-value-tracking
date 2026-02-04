@@ -4,12 +4,15 @@ import {
     type Hash,
     type Chain,
     type Account,
+    type Address,
     type WriteContractParameters,
     type ReadContractParameters,
     type ReadContractReturnType,
     type ContractFunctionName,
     type ContractFunctionArgs,
     type Block,
+    encodeFunctionData,
+    decodeAbiParameters,
 } from 'viem';
 import * as retry from 'async-retry';
 
@@ -24,6 +27,8 @@ import { ParityAbiService } from '../abi/parity-abi.service';
 import { EthAbiService } from '../abi/eth-abi.service';
 import { BlockReceiptResult } from '../blockchain.types';
 import { AddressBlockedException } from '../exception/address-blocked.exception';
+import { GasEstimationException } from '../exception/gas-estimation.exception';
+import { NotEnoughFundsException } from '../exception/not-enough-funds.exception';
 
 @Injectable()
 export class OperationService {
@@ -72,6 +77,9 @@ export class OperationService {
             argsCount: Array.isArray(params.args) ? params.args.length : 0,
         });
 
+        // Manual gas estimation with error handling
+        const estimatedGas = await this.estimateGasForContractCall(params, senderAddress);
+
         try {
             const hash = await retry(
                 async (bail, attempt) => {
@@ -99,6 +107,7 @@ export class OperationService {
                             account: walletClient.account,
                             chain: walletClient.chain,
                             nonce,
+                            gas: estimatedGas,
                         } as any);
                     } catch (error) {
                         // Only retry on retriable errors (network issues, "already imported")
@@ -162,6 +171,159 @@ export class OperationService {
             );
 
             throw error;
+        }
+    }
+
+    /**
+     * Estimates gas for a contract call with error handling.
+     * On estimation failure, attempts to get detailed error reason via trace_call.
+     * Throws NotEnoughFundsException if the contract returns ERROR_NOT_ENOUGH_FUNDS.
+     * Throws GasEstimationException for other gas estimation errors.
+     */
+    async estimateGasForContractCall<
+        const abi extends Abi | readonly unknown[],
+        functionName extends ContractFunctionName<abi, 'payable' | 'nonpayable'>,
+        args extends ContractFunctionArgs<abi, 'payable' | 'nonpayable', functionName>,
+    >(
+        params: { abi: abi; address: Address; functionName: functionName; args?: args },
+        senderAddress: Address
+    ): Promise<bigint> {
+        try {
+            const estimatedGas = await this.estimateContractGasWithBuffer(params, senderAddress);
+            this.appLoggerService.info('Gas estimation successful', {
+                functionName: params.functionName,
+                address: params.address,
+                estimatedGas: estimatedGas.toString(),
+            });
+            return estimatedGas;
+        } catch (gasError) {
+            this.appLoggerService.warn('Gas estimation failed, will attempt trace_call for detailed reason', {
+                functionName: params.functionName,
+                address: params.address,
+                error: gasError,
+            });
+
+            // Try to get detailed error reason via trace_call
+            let reason: string | null = null;
+            try {
+                reason = await this.fetchReasonFromTraceCall(params, senderAddress);
+            } catch (traceError) {
+                this.appLoggerService.error('Error while fetching reason from trace_call', {
+                    functionName: params.functionName,
+                    address: params.address,
+                    error: traceError,
+                });
+                throw new GasEstimationException('Error on gas estimation');
+            }
+
+            // Check if this is a "not enough funds" error from the contract
+            if (reason !== null && reason.includes(NotEnoughFundsException.ERROR_NOT_ENOUGH_FUNDS)) {
+                throw new NotEnoughFundsException(reason);
+            }
+
+            throw new GasEstimationException(reason ?? '');
+        }
+    }
+
+    /**
+     * Estimates gas for a contract call with a configurable safety buffer.
+     * Default is 10% buffer (multiplier 1.1), configurable via blockchain.gasEstimationMultiplier.
+     * Similar to web3's estimateGas but using viem.
+     */
+    private async estimateContractGasWithBuffer<
+        const abi extends Abi | readonly unknown[],
+        functionName extends ContractFunctionName<abi, 'payable' | 'nonpayable'>,
+        args extends ContractFunctionArgs<abi, 'payable' | 'nonpayable', functionName>,
+    >(
+        params: { abi: abi; address: Address; functionName: functionName; args?: args },
+        senderAddress: Address
+    ): Promise<bigint> {
+        const publicClient = this.blockchainClientService.getPublicClient();
+        const multiplier = this.blockchainConfigService.getGasEstimationMultiplier();
+
+        const gasEstimate = await publicClient.estimateContractGas({
+            abi: params.abi,
+            address: params.address,
+            functionName: params.functionName,
+            args: params.args,
+            account: senderAddress,
+        } as any);
+
+        // Apply configurable safety multiplier (default 10% buffer)
+        const gasWithBuffer = BigInt(Math.ceil(Number(gasEstimate) * multiplier));
+
+        this.appLoggerService.debug('Gas estimation with buffer', {
+            functionName: params.functionName,
+            address: params.address,
+            rawEstimate: gasEstimate.toString(),
+            withBuffer: gasWithBuffer.toString(),
+            multiplier,
+        });
+
+        return gasWithBuffer;
+    }
+
+    /**
+     * Fetches detailed error reason from trace_call when gas estimation fails.
+     * This is similar to the web3 implementation in bb-distribution.
+     */
+    private async fetchReasonFromTraceCall<
+        const abi extends Abi | readonly unknown[],
+        functionName extends ContractFunctionName<abi, 'payable' | 'nonpayable'>,
+        args extends ContractFunctionArgs<abi, 'payable' | 'nonpayable', functionName>,
+    >(
+        params: { abi: abi; address: Address; functionName: functionName; args?: args },
+        senderAddress: Address
+    ): Promise<string | null> {
+        const publicClient = this.blockchainClientService.getPublicClient();
+
+        this.appLoggerService.warn('Calling trace_call to get detailed error reason', {
+            functionName: params.functionName,
+            address: params.address,
+        });
+
+        // Encode the function data for the trace_call
+        const data = encodeFunctionData({
+            abi: params.abi,
+            functionName: params.functionName,
+            args: params.args,
+        } as any);
+
+        try {
+            const trace = await publicClient.request({
+                method: 'trace_call' as any,
+                params: [
+                    {
+                        data,
+                        from: senderAddress,
+                        to: params.address,
+                        gas: `0x${(30_000_000).toString(16)}`,
+                        gasPrice: '0x00',
+                    },
+                    ['trace'],
+                    'latest',
+                ],
+            });
+
+            this.appLoggerService.warn('trace_call result', { trace: JSON.stringify(trace) });
+
+            const output = (trace as any)?.output;
+            if (!output || output === '0x' || output.length < 10) {
+                return null;
+            }
+
+            // Decode the error reason (skip first 10 chars: 0x + 4 byte selector)
+            try {
+                const [reason] = decodeAbiParameters([{ type: 'string' }], `0x${output.slice(10)}` as `0x${string}`);
+                this.appLoggerService.warn('trace_call decoded reason', { reason });
+                return reason;
+            } catch (decodeError) {
+                this.appLoggerService.warn('Failed to decode trace_call output as string', { output });
+                return null;
+            }
+        } catch (traceError) {
+            this.appLoggerService.error('trace_call failed', { error: traceError });
+            throw traceError;
         }
     }
 

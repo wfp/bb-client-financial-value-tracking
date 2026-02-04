@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { ConfigurationMissingException } from '../exception/configuration-missing.exception';
 import { InvalidConfigurationException } from '../exception/invalid-configuration.exception';
+import { DEFAULT_GAS_ESTIMATION_MULTIPLIER } from '../blockchain.const';
 
 @Injectable()
 export class BlockchainConfigService {
@@ -112,5 +113,16 @@ export class BlockchainConfigService {
     shouldQueueFailedAuthorizations(): boolean {
         const value = this.configService.get<string>('blockchain.queueFailedAuthorizations');
         return value === 'true';
+    }
+
+    getGasEstimationMultiplier(): number {
+        const value = this.configService.get<string>('blockchain.gasEstimationMultiplier');
+        if (value) {
+            const multiplier = Number(value);
+            if (!isNaN(multiplier) && multiplier > 0) {
+                return multiplier;
+            }
+        }
+        return DEFAULT_GAS_ESTIMATION_MULTIPLIER;
     }
 }
