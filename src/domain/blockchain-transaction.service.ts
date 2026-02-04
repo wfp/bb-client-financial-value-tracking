@@ -35,6 +35,8 @@ import { OriginalTokensNotFoundException } from '../exception/original-tokens-no
 import { TokenBalanceMismatchException } from '../exception/token-balance-mismatch.exception';
 import { WfpManagerRequiredException } from '../exception/wfp-manager-required.exception';
 import { InsufficientBalanceForReverseException } from '../exception/insufficient-balance-for-reverse.exception';
+import { GasEstimationException } from '../exception/gas-estimation.exception';
+import { NotEnoughFundsException } from '../exception/not-enough-funds.exception';
 import { UsedNonceService } from '../infra/used-nonce.service';
 import { ReceiptService } from '../infra/receipt.service';
 import { TokenUsed } from '../tokens/token.types';
@@ -230,6 +232,24 @@ export class BlockchainTransactionService {
         }
     }
 
+    private isGasEstimationError(error: unknown): boolean {
+        return error instanceof GasEstimationException || error instanceof NotEnoughFundsException;
+    }
+
+    private async handleGasEstimationFailure(
+        transaction: TransactionInstance,
+        error: GasEstimationException | NotEnoughFundsException
+    ): Promise<TransactionInstance> {
+        this.appLoggerService.warn('Gas estimation failed, marking transaction as failed', {
+            transactionId: transaction.id,
+            error: error.message,
+        });
+        transaction.status = TransactionStatuses.failed;
+        transaction.blockchainEvent = error.message;
+        await transaction.save();
+        return transaction;
+    }
+
     async unload(createTransaction: TransactionAttributes): Promise<TransactionInstance> {
         const startTime = Date.now();
         this.appLoggerService.log('BlockchainTransaction.unload called', {
@@ -276,12 +296,23 @@ export class BlockchainTransactionService {
         const tokenAmounts = this.convertTokensToBlockchainAmounts(tokens);
 
         // Execute unload (burn tokens)
-        const hash = await this.tokenService.unload({
-            beneficiary: proxyAddress,
-            tokens: tokenAddresses,
-            amounts: tokenAmounts,
-            byKey: authorizedSecret,
-        });
+        let hash: Hash;
+        try {
+            hash = await this.tokenService.unload({
+                beneficiary: proxyAddress,
+                tokens: tokenAddresses,
+                amounts: tokenAmounts,
+                byKey: authorizedSecret,
+            });
+        } catch (error) {
+            if (this.isGasEstimationError(error)) {
+                return this.handleGasEstimationFailure(
+                    transaction,
+                    error as GasEstimationException | NotEnoughFundsException
+                );
+            }
+            throw error;
+        }
 
         const { receiptSuccess, finalStatus } = await this.finalizeTransaction(
             transaction,
@@ -412,14 +443,25 @@ export class BlockchainTransactionService {
         // Convert to BigInt for Viem (the blockchain expects int256 array)
         const negativeAmounts = amountsConverted.map((amount) => BigInt(amount));
 
-        const hash = await this.organizationAbiService.adjust({
-            txId: originalTxId,
-            from: beneficiaryProxyAddress,
-            to: vendorProxyAddress,
-            tokens: tokenAddresses,
-            amounts: negativeAmounts,
-            byKey: authorizedSecret,
-        });
+        let hash: Hash;
+        try {
+            hash = await this.organizationAbiService.adjust({
+                txId: originalTxId,
+                from: beneficiaryProxyAddress,
+                to: vendorProxyAddress,
+                tokens: tokenAddresses,
+                amounts: negativeAmounts,
+                byKey: authorizedSecret,
+            });
+        } catch (error) {
+            if (this.isGasEstimationError(error)) {
+                return this.handleGasEstimationFailure(
+                    transaction,
+                    error as GasEstimationException | NotEnoughFundsException
+                );
+            }
+            throw error;
+        }
 
         const { receiptSuccess, finalStatus } = await this.finalizeTransaction(
             transaction,
@@ -528,14 +570,25 @@ export class BlockchainTransactionService {
         const positiveAmounts = amountsConverted.map((amount) => BigInt(amount));
 
         // Execute adjustUp transaction directly through organization using adjust (like in old implementation)
-        const hash = await this.organizationAbiService.adjust({
-            txId: originalTxId,
-            from: beneficiaryProxyAddress,
-            to: vendorProxyAddress,
-            tokens: tokenAddresses,
-            amounts: positiveAmounts,
-            byKey: authorizedSecret,
-        });
+        let hash: Hash;
+        try {
+            hash = await this.organizationAbiService.adjust({
+                txId: originalTxId,
+                from: beneficiaryProxyAddress,
+                to: vendorProxyAddress,
+                tokens: tokenAddresses,
+                amounts: positiveAmounts,
+                byKey: authorizedSecret,
+            });
+        } catch (error) {
+            if (this.isGasEstimationError(error)) {
+                return this.handleGasEstimationFailure(
+                    transaction,
+                    error as GasEstimationException | NotEnoughFundsException
+                );
+            }
+            throw error;
+        }
 
         const { receiptSuccess, finalStatus } = await this.finalizeTransaction(
             transaction,

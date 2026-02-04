@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { Address } from 'viem';
+import type { Address, Hash } from 'viem';
 import type { Transaction } from 'sequelize';
 import { InjectModel } from '@nestjs/sequelize';
 
-import { Balance } from '../blockchain.types';
+import { Balance, TokenContractWithBalance, ExpirationTokenTypes, ExpirationTokenType } from '../blockchain.types';
 import { BigNumber } from '../../../utils/bigNumber';
 import { AppLoggerService } from '../../app-logger/app-logger.service';
 import { WalletService } from '../infra/wallet.service';
@@ -30,7 +30,8 @@ import { ReclaimZeroBalanceException } from '../exception/reclaim-zero-balance.e
 import { TokenBalanceMismatchException } from '../exception/token-balance-mismatch.exception';
 import { BlockchainAuthorizedSecretMissingException } from '../exception/blockchain-authorized-secret-missing.exception';
 import { BurnAmountExceedsBalanceException } from '../exception/burn-amount-exceeds-balance.exception';
-import { TokenContractWithBalance, ExpirationTokenTypes, ExpirationTokenType } from '../blockchain.types';
+import { GasEstimationException } from '../exception/gas-estimation.exception';
+import { NotEnoughFundsException } from '../exception/not-enough-funds.exception';
 import { UsedNonceService } from '../infra/used-nonce.service';
 import { ReceiptService } from '../infra/receipt.service';
 
@@ -237,12 +238,27 @@ export class BlockchainVendorService {
             total: totalTokenBalance.toString(),
         });
 
-        const hash = await this.tokenService.unload({
-            beneficiary: params.proxyAddress,
-            tokens: tokenAddresses,
-            amounts: tokenAmounts,
-            byKey: authorizedSecret,
-        });
+        let hash: Hash;
+        try {
+            hash = await this.tokenService.unload({
+                beneficiary: params.proxyAddress,
+                tokens: tokenAddresses,
+                amounts: tokenAmounts,
+                byKey: authorizedSecret,
+            });
+        } catch (error) {
+            if (error instanceof GasEstimationException || error instanceof NotEnoughFundsException) {
+                this.appLoggerService.warn('Gas estimation failed, marking transaction as failed', {
+                    transactionId: transactionRecord.id,
+                    error: error.message,
+                });
+                transactionRecord.status = TransactionStatuses.failed;
+                transactionRecord.blockchainEvent = error.message;
+                await transactionRecord.save();
+                return transactionRecord as TransactionInstance;
+            }
+            throw error;
+        }
 
         await transactionRecord.update({ blockchainHash: hash });
 
@@ -348,12 +364,27 @@ export class BlockchainVendorService {
             amount: blockchainAmount.toString(),
         });
 
-        const hash = await this.organizationAbiService.mint({
-            token: tokenAddress,
-            beneficiaries: [params.vendorProxyAddress],
-            amounts: [blockchainAmount],
-            byKey: authorizedSecret,
-        });
+        let hash: Hash;
+        try {
+            hash = await this.organizationAbiService.mint({
+                token: tokenAddress,
+                beneficiaries: [params.vendorProxyAddress],
+                amounts: [blockchainAmount],
+                byKey: authorizedSecret,
+            });
+        } catch (error) {
+            if (error instanceof GasEstimationException || error instanceof NotEnoughFundsException) {
+                this.appLoggerService.warn('Gas estimation failed, marking transaction as failed', {
+                    transactionId: transactionRecord.id,
+                    error: error.message,
+                });
+                transactionRecord.status = TransactionStatuses.failed;
+                transactionRecord.blockchainEvent = error.message;
+                await transactionRecord.save();
+                return transactionRecord as TransactionInstance;
+            }
+            throw error;
+        }
 
         await transactionRecord.update({ blockchainHash: hash });
 

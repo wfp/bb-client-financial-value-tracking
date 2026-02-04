@@ -39,6 +39,8 @@ import { BeneficiaryPrivateKeyMissingException } from '../exception/beneficiary-
 import { BeneficiaryInitializationVectorMissingException } from '../exception/beneficiary-initialization-vector-missing.exception';
 import { TokensSelectionException } from '../exception/tokens-selection.exception';
 import { TokenBalanceMismatchException } from '../exception/token-balance-mismatch.exception';
+import { GasEstimationException } from '../exception/gas-estimation.exception';
+import { NotEnoughFundsException } from '../exception/not-enough-funds.exception';
 import { OrganizationContractAddressMissingException } from '../exception/organization-contract-address-missing.exception';
 import { TransactionIdentifierMissingAfterCreationException } from '../exception/transaction-identifier-missing.exception';
 import {
@@ -365,15 +367,30 @@ export class BlockchainBeneficiaryService {
             throw new OrganizationContractAddressMissingException();
         }
 
-        const hash = await this.spendInBlockchain({
-            beneficiaryProxy: beneficiary.proxyContractAddress as Address,
-            orgAddress: organizationAddress as Address,
-            vendorProxy: vendor.proxyContractAddress as Address,
-            txId: txId,
-            tokens: tokenAddresses,
-            amounts: tokenAmounts,
-            beneficiaryKey,
-        });
+        let hash: Hash;
+        try {
+            hash = await this.spendInBlockchain({
+                beneficiaryProxy: beneficiary.proxyContractAddress as Address,
+                orgAddress: organizationAddress as Address,
+                vendorProxy: vendor.proxyContractAddress as Address,
+                txId: txId,
+                tokens: tokenAddresses,
+                amounts: tokenAmounts,
+                beneficiaryKey,
+            });
+        } catch (error) {
+            if (error instanceof GasEstimationException || error instanceof NotEnoughFundsException) {
+                this.appLoggerService.warn('Gas estimation failed, marking transaction as failed', {
+                    transactionId: transaction.id,
+                    error: error.message,
+                });
+                transaction.status = TransactionStatuses.failed;
+                transaction.blockchainEvent = error.message;
+                await transaction.save();
+                return transaction;
+            }
+            throw error;
+        }
 
         transaction.blockchainHash = hash;
 
