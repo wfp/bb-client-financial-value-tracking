@@ -81,6 +81,7 @@ export class OperationService {
         const estimatedGas = await this.estimateGasForContractCall(params, senderAddress);
 
         try {
+            let nonce = await this.nonceService.getNextNonce(senderAddress);
             const hash = await retry(
                 async (bail, attempt) => {
                     if (attempt > 1) {
@@ -89,8 +90,6 @@ export class OperationService {
                             address: params.address,
                         });
                     }
-
-                    const nonce = await this.nonceService.getNextNonce(senderAddress);
 
                     this.appLoggerService.debug('Using nonce for transaction', {
                         functionName: params.functionName,
@@ -112,13 +111,18 @@ export class OperationService {
                     } catch (error) {
                         // Only retry on retriable errors (network issues, "already imported")
                         // All other errors are non-retriable to avoid wasting nonces
-                        if (!this.errorClassifierService.isRetriableWriteError(error)) {
+                        const { isRetriable, shouldIncrementNonce } =
+                            this.errorClassifierService.isRetriableWriteError(error);
+                        if (!isRetriable) {
                             this.appLoggerService.error('Non-retriable write error detected, bailing', {
                                 functionName: params.functionName,
                                 address: params.address,
                                 error,
                             });
                             bail(error);
+                        }
+                        if (shouldIncrementNonce) {
+                            nonce = await this.nonceService.getNextNonce(senderAddress);
                         }
                         throw error;
                     }

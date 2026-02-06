@@ -76,6 +76,11 @@ export const ParityErrorCodes = {
     RESTART_FAILED: -32080,
 } as const;
 
+export type IsRetriableWriteErrorResult = {
+    isRetriable: boolean;
+    shouldIncrementNonce: boolean;
+};
+
 @Injectable()
 export class ErrorClassifierService {
     constructor(private readonly blockchainConfigService: BlockchainConfigService) {}
@@ -96,10 +101,10 @@ export class ErrorClassifierService {
         return true;
     }
 
-    isRetriableWriteError(error: any): boolean {
+    isRetriableWriteError(error: any): IsRetriableWriteErrorResult {
         // When retryOnSpecificErrors is disabled, retry on all errors (old behavior)
         if (!this.blockchainConfigService.retryOnSpecificErrors()) {
-            return true;
+            return { isRetriable: true, shouldIncrementNonce: true }; // Retriable for all write errors
         }
 
         const clientType = this.blockchainConfigService.getClientType();
@@ -108,19 +113,19 @@ export class ErrorClassifierService {
 
         // Special case: "already imported" means we should retry with a new nonce
         if (message.includes('already imported') || message.includes('already known')) {
-            return true;
+            return { isRetriable: true, shouldIncrementNonce: true };
         }
 
         if (code !== null) {
-            return this.isRetriableByCode(code, clientType, 'write');
+            return { isRetriable: this.isRetriableByCode(code, clientType, 'write'), shouldIncrementNonce: false };
         }
 
         if (this.isNetworkError(error)) {
-            return true;
+            return { isRetriable: true, shouldIncrementNonce: false };
         }
 
         // Default: non-retriable for write operations (avoid wasting nonces)
-        return false;
+        return { isRetriable: false, shouldIncrementNonce: false };
     }
 
     private isRetriableByCode(
