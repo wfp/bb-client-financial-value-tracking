@@ -22,6 +22,7 @@ import { LimitationUtil } from '../../product-limitation/helper/limitation-util'
 import { TopUpBatchParams, TopUpBatchResponse, TopUpBeneficiaryPayload, TopUpParams } from '../blockchain.types';
 import { UsedNonceService } from '../infra/used-nonce.service';
 import { ReceiptService } from '../infra/receipt.service';
+import { TransactionFailureLoggerService } from '../infra/transaction-failure-logger.service';
 
 @Injectable()
 export class BlockchainTopupService {
@@ -37,7 +38,8 @@ export class BlockchainTopupService {
         @InjectClassicModel(classicModelsAliases.Transaction)
         private readonly transactionRepository: TransactionModel,
         @InjectModel(EntitlementToken)
-        private readonly entitlementTokenRepository: typeof EntitlementToken
+        private readonly entitlementTokenRepository: typeof EntitlementToken,
+        private readonly transactionFailureLoggerService: TransactionFailureLoggerService
     ) {}
 
     async topUp(params: TopUpParams): Promise<TopUpBatchResponse> {
@@ -115,6 +117,7 @@ export class BlockchainTopupService {
                 transactionRecord.status = TransactionStatuses.failed;
                 transactionRecord.blockchainEvent = error.message;
                 await transactionRecord.save();
+                this.transactionFailureLoggerService.logTransactionFailedOnGasEstimate(transactionRecord.type);
                 return {
                     blockchainTransaction: transactionRecord as TransactionInstance,
                     clusterId,
@@ -158,6 +161,10 @@ export class BlockchainTopupService {
         transitions.transitionTo(finalStatus);
         transactionRecord.blockchainEvent = receiptSuccess ? 'Minted' : 'Error';
         await transactionRecord.save();
+
+        if (!receiptSuccess) {
+            this.transactionFailureLoggerService.logTransactionFailed(transactionRecord.type);
+        }
 
         const duration = Date.now() - startTime;
         this.logger.log('TopUpBatch transaction completed', {

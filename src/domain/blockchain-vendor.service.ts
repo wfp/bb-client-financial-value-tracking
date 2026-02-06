@@ -34,6 +34,7 @@ import { GasEstimationException } from '../exception/gas-estimation.exception';
 import { NotEnoughFundsException } from '../exception/not-enough-funds.exception';
 import { UsedNonceService } from '../infra/used-nonce.service';
 import { ReceiptService } from '../infra/receipt.service';
+import { TransactionFailureLoggerService } from '../infra/transaction-failure-logger.service';
 
 const VENDOR_ROLE = 'VENDOR';
 
@@ -55,7 +56,8 @@ export class BlockchainVendorService {
         @InjectClassicModel(classicModelsAliases.Transaction)
         private readonly transactionRepository: TransactionModel,
         @InjectModel(TransactionTokens)
-        private readonly transactionTokensRepository: typeof TransactionTokens
+        private readonly transactionTokensRepository: typeof TransactionTokens,
+        private readonly transactionFailureLoggerService: TransactionFailureLoggerService
     ) {}
 
     async authorize(params: { proxyContractAddress: Address; blockchainAddress: Address }) {
@@ -255,6 +257,7 @@ export class BlockchainVendorService {
                 transactionRecord.status = TransactionStatuses.failed;
                 transactionRecord.blockchainEvent = error.message;
                 await transactionRecord.save();
+                this.transactionFailureLoggerService.logTransactionFailedOnGasEstimate(transactionRecord.type);
                 return transactionRecord as TransactionInstance;
             }
             throw error;
@@ -294,6 +297,10 @@ export class BlockchainVendorService {
         transactionRecord.status = finalStatus;
         transactionRecord.blockchainEvent = receiptSuccess ? 'Burned' : 'Error';
         await transactionRecord.save();
+
+        if (!receiptSuccess) {
+            this.transactionFailureLoggerService.logTransactionFailed(transactionRecord.type);
+        }
 
         // Save token usage record
         await this.transactionTokensRepository.create({
@@ -381,6 +388,7 @@ export class BlockchainVendorService {
                 transactionRecord.status = TransactionStatuses.failed;
                 transactionRecord.blockchainEvent = error.message;
                 await transactionRecord.save();
+                this.transactionFailureLoggerService.logTransactionFailedOnGasEstimate(transactionRecord.type);
                 return transactionRecord as TransactionInstance;
             }
             throw error;
@@ -420,6 +428,10 @@ export class BlockchainVendorService {
         transactionRecord.status = finalStatus;
         transactionRecord.blockchainEvent = receiptSuccess ? 'Minted' : 'Error';
         await transactionRecord.save();
+
+        if (!receiptSuccess) {
+            this.transactionFailureLoggerService.logTransactionFailed(transactionRecord.type);
+        }
 
         const duration = Date.now() - startTime;
         this.appLoggerService.log('VendorBlockchain.addBalance completed', {

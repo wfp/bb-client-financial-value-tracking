@@ -56,6 +56,7 @@ import { UsedNonceService } from '../infra/used-nonce.service';
 import { AppConfigService } from '../../app-config/app-config.service';
 import { BlockchainTokenService } from './blockchain-token.service';
 import { ReceiptService } from '../infra/receipt.service';
+import { TransactionFailureLoggerService } from '../infra/transaction-failure-logger.service';
 import { TokenUsed } from '../tokens/token.types';
 import { ProxyWalletAbiService } from '../abi/proxy-wallet-abi.service';
 
@@ -82,7 +83,8 @@ export class BlockchainBeneficiaryService {
         @InjectModel(Beneficiary)
         private readonly beneficiaryRepository: typeof Beneficiary,
         @InjectModel(TransactionTokens)
-        private readonly transactionTokensRepository: typeof TransactionTokens
+        private readonly transactionTokensRepository: typeof TransactionTokens,
+        private readonly transactionFailureLoggerService: TransactionFailureLoggerService
     ) {}
 
     async getBalance(
@@ -387,6 +389,7 @@ export class BlockchainBeneficiaryService {
                 transaction.status = TransactionStatuses.failed;
                 transaction.blockchainEvent = error.message;
                 await transaction.save();
+                this.transactionFailureLoggerService.logTransactionFailedOnGasEstimate(transaction.type);
                 return transaction;
             }
             throw error;
@@ -429,6 +432,10 @@ export class BlockchainBeneficiaryService {
         transitions.transitionTo(finalStatus);
         transaction.blockchainEvent = receiptSuccess ? 'Transfer' : 'Error';
         await transaction.save();
+
+        if (!receiptSuccess) {
+            this.transactionFailureLoggerService.logTransactionFailed(transaction.type);
+        }
 
         if (!transaction.id) {
             throw new TransactionIdentifierMissingAfterCreationException();

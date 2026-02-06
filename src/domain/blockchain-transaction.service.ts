@@ -39,6 +39,7 @@ import { GasEstimationException } from '../exception/gas-estimation.exception';
 import { NotEnoughFundsException } from '../exception/not-enough-funds.exception';
 import { UsedNonceService } from '../infra/used-nonce.service';
 import { ReceiptService } from '../infra/receipt.service';
+import { TransactionFailureLoggerService } from '../infra/transaction-failure-logger.service';
 import { TokenUsed } from '../tokens/token.types';
 
 @Injectable()
@@ -58,7 +59,8 @@ export class BlockchainTransactionService {
         @InjectModel(Beneficiary)
         private readonly beneficiaryRepository: typeof Beneficiary,
         @InjectModel(TransactionTokens)
-        private readonly transactionTokensRepository: typeof TransactionTokens
+        private readonly transactionTokensRepository: typeof TransactionTokens,
+        private readonly transactionFailureLoggerService: TransactionFailureLoggerService
     ) {}
 
     private getAuthorizedSecret(): string {
@@ -125,6 +127,10 @@ export class BlockchainTransactionService {
         transaction.status = finalStatus;
         transaction.blockchainEvent = receiptSuccess ? eventName : 'Error';
         await transaction.save();
+
+        if (!receiptSuccess) {
+            this.transactionFailureLoggerService.logTransactionFailed(transaction.type);
+        }
 
         return { receiptSuccess, finalStatus };
     }
@@ -247,6 +253,7 @@ export class BlockchainTransactionService {
         transaction.status = TransactionStatuses.failed;
         transaction.blockchainEvent = error.message;
         await transaction.save();
+        this.transactionFailureLoggerService.logTransactionFailedOnGasEstimate(transaction.type);
         return transaction;
     }
 
