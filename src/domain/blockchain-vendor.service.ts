@@ -307,6 +307,7 @@ export class BlockchainVendorService {
             transactionNumber: transactionRecord.id,
             originalTxId: null,
             tokens: params.tokens.map((token) => ({ address: token.address, balance: token.balance })),
+            status: receiptSuccess ? 'outstanding' : 'failed',
         });
 
         const duration = Date.now() - startTime;

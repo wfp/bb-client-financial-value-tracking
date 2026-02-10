@@ -448,6 +448,7 @@ export class BlockchainBeneficiaryService {
             transactionNumber: transaction.id,
             originalTxId: txId,
             tokens: tokenRecords,
+            status: receiptSuccess ? 'outstanding' : 'failed',
         });
 
         const duration = Date.now() - startTime;

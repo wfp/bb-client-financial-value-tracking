@@ -150,6 +150,7 @@ export class BlockchainTransactionService {
     private async saveTokenUsageRecord(
         transactionId: number,
         tokens: { address: Address; balance: BigNumber }[],
+        receiptSuccess: boolean,
         originalTxId?: string
     ): Promise<void> {
         const tokenRecords = tokens.map((token) => ({ address: token.address, balance: token.balance }));
@@ -157,6 +158,7 @@ export class BlockchainTransactionService {
             transactionNumber: transactionId,
             originalTxId: originalTxId || null,
             tokens: tokenRecords,
+            status: receiptSuccess ? 'outstanding' : 'failed',
         });
     }
 
@@ -193,7 +195,7 @@ export class BlockchainTransactionService {
         );
 
         // Save token usage record
-        await this.saveTokenUsageRecord(transaction.id, tokens, originalTxId);
+        await this.saveTokenUsageRecord(transaction.id, tokens, receiptSuccess, originalTxId);
 
         return { receiptSuccess, finalStatus };
     }
