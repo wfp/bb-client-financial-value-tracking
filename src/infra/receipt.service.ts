@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { type Hash, type TransactionReceipt } from 'viem';
+import { type Hash, type TransactionReceipt, type Address } from 'viem';
 import * as retry from 'async-retry';
 
 import { RECEIPT_FETCH_RETRIES, DB_QUERY_TIMEOUT, BLOCKCHAIN_FALLBACK_EVERY_NTH_ATTEMPT } from '../blockchain.const';
@@ -9,6 +9,7 @@ import { InjectLogger } from '../../app-logger/app-logger.decorator';
 import { DatabaseTransactionReceipt } from '../../../models/transactionReceipt.entity';
 import { BlockchainConfigService } from './blockchain-config.service';
 import { ClientService } from './client.service';
+import { NonceService } from './nonce.service';
 import { promiseTimeout } from '../../../timeoutPromise';
 import { ReceiptNotAvailableException } from '../exception/receipt-not-available.exception';
 
@@ -20,11 +21,16 @@ export class ReceiptService {
         @InjectModel(DatabaseTransactionReceipt)
         private readonly databaseTransactionReceiptRepository: typeof DatabaseTransactionReceipt,
         private readonly blockchainConfigService: BlockchainConfigService,
-        private readonly blockchainClientService: ClientService
+        private readonly blockchainClientService: ClientService,
+        private readonly nonceService: NonceService
     ) {}
 
     async getTransactionReceipt(hash: Hash, interval?: number, retries?: number): Promise<TransactionReceipt | null> {
-        this.appLoggerService.debug('ReceiptService.getTransactionReceipt called', { hash, interval, retries });
+        this.appLoggerService.debug('ReceiptService.getTransactionReceipt called', {
+            hash,
+            interval,
+            retries,
+        });
 
         const receiptFetcherMode = this.blockchainConfigService.getReceiptFetcherMode();
         this.appLoggerService.debug('Receipt fetcher mode', { mode: receiptFetcherMode });
@@ -36,8 +42,12 @@ export class ReceiptService {
         }
 
         // Mode: 'database' - database-first with blockchain fallback (for production)
-        this.appLoggerService.debug('Using database receipt fetcher with retry and blockchain fallback');
-        return this.getReceiptFromDatabaseWithRetry(hash, interval, retries);
+        // Fetch sender address for nonce cleanup on failure
+        const senderAddress = await this.getSenderAddressFromHash(hash);
+        this.appLoggerService.debug('Using database receipt fetcher with retry and blockchain fallback', {
+            senderAddress,
+        });
+        return this.getReceiptFromDatabaseWithRetry(hash, interval, retries, senderAddress || undefined);
     }
 
     public async getReceiptFromBlockchainWithRetry(
@@ -99,7 +109,7 @@ export class ReceiptService {
             );
         } catch (error) {
             // After all retries failed, return null instead of throwing
-            this.appLoggerService.info(`Receipt not found after all retries for transaction ${hash}`);
+            this.appLoggerService.warn(`Receipt not found after all retries for transaction ${hash}`);
             return null;
         }
     }
@@ -107,7 +117,8 @@ export class ReceiptService {
     private async getReceiptFromDatabaseWithRetry(
         hash: Hash,
         interval?: number,
-        retries?: number
+        retries?: number,
+        senderAddress?: Address
     ): Promise<TransactionReceipt | null> {
         const fetchInterval = interval ?? this.blockchainConfigService.getReceiptFetchInterval();
         const fetchRetries = retries ?? RECEIPT_FETCH_RETRIES;
@@ -116,6 +127,7 @@ export class ReceiptService {
             hash,
             fetchInterval,
             fetchRetries,
+            senderAddress,
         });
 
         try {
@@ -194,8 +206,17 @@ export class ReceiptService {
                 }
             );
         } catch (error) {
-            // After all retries failed, return null instead of throwing
-            this.appLoggerService.info(`Receipt not found after all retries for transaction ${hash}`);
+            // After all retries failed, delete nonce record if sender address provided
+            this.appLoggerService.warn(`Receipt not found after all retries for transaction ${hash}`);
+
+            if (senderAddress) {
+                this.appLoggerService.warn('Deleting nonce record due to receipt fetch failure after all retries', {
+                    hash,
+                    senderAddress,
+                });
+                await this.nonceService.deleteDBNonceRecord(senderAddress);
+            }
+
             return null;
         }
     }
@@ -218,5 +239,20 @@ export class ReceiptService {
             transactionIndex: dbReceipt.transactionIndex,
             type: 'legacy',
         };
+    }
+
+    /**
+     * Helper method to get sender address from transaction hash.
+     * Returns null if transaction not found or error occurs.
+     */
+    async getSenderAddressFromHash(hash: Hash): Promise<Address | null> {
+        try {
+            const publicClient = this.blockchainClientService.getPublicClient();
+            const transaction = await publicClient.getTransaction({ hash });
+            return transaction?.from || null;
+        } catch (error) {
+            this.appLoggerService.warn('Failed to get sender address from transaction hash', { hash, error });
+            return null;
+        }
     }
 }
