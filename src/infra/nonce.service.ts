@@ -11,10 +11,13 @@ import { BlockchainConfigService } from './blockchain-config.service';
 import { InjectClassicModel } from '../../app-config/database.providers';
 import { BlockchainAddressNonceModel } from '../../../models/blockchainAddressNonce';
 import { MaxRetryAttemptsReachedException } from '../exception/max-retry-attempts-reached.exception';
+import { SNSTopicFinder } from '../../../aws/sns';
+import { AppConfigService } from '../../app-config/app-config.service';
 
 @Injectable()
 export class NonceService {
     private readonly nonceMutexes = new Map<string, Mutex>();
+    private readonly snsTopicFinder: SNSTopicFinder = new SNSTopicFinder();
 
     constructor(
         @InjectLogger(NonceService.name)
@@ -22,7 +25,8 @@ export class NonceService {
         private readonly blockchainClientService: ClientService,
         private readonly blockchainConfigService: BlockchainConfigService,
         @InjectClassicModel(classicModelsAliases.BlockchainAddressNonce)
-        private readonly blockchainAddressNonceRepository: BlockchainAddressNonceModel
+        private readonly blockchainAddressNonceRepository: BlockchainAddressNonceModel,
+        private readonly appConfigService: AppConfigService
     ) {}
 
     async getNextNonce(address: Address): Promise<number> {
@@ -129,9 +133,61 @@ export class NonceService {
                 address: lowerSenderAddress,
                 affectedCount,
             });
+
+            await this.sendNonceBlockedNotification(lowerSenderAddress, reason);
         } else {
             this.appLoggerService.debug('No nonce record found to block', { address: lowerSenderAddress });
         }
+    }
+
+    private async sendNonceBlockedNotification(address: string, reason: string): Promise<void> {
+        try {
+            const environment = this.appConfigService.getEnvironment();
+            const timestamp = new Date().toISOString();
+
+            const message = [
+                'CRITICAL: Blockchain address nonce generation has been blocked',
+                '',
+                `Environment: ${environment}`,
+                `Address: ${address}`,
+                `Timestamp: ${timestamp}`,
+                `Reason: ${reason}`,
+                '',
+                'Impact:',
+                '- All blockchain transactions for this address are now blocked',
+                '- This prevents cascading nonce desynchronization failures',
+                '',
+                'Recovery Action Required:',
+                '1. Investigate the root cause of transaction failures',
+                '2. Verify blockchain network connectivity and status',
+                '3. Check if the address has sufficient funds for gas',
+                '4. Once resolved, manually unblock the address by running:',
+                `   DELETE FROM blockchain_address_nonces WHERE blockchain_address = '${address}' AND blocked = true;`,
+                '',
+                'The system will automatically fetch the current nonce from the blockchain on the next transaction attempt.',
+            ].join('\n');
+
+            const snsTopic = await this.nonceBlockedAlertTopic();
+            await snsTopic.publish(message);
+
+            this.appLoggerService.log('Nonce blocked notification sent successfully', {
+                address,
+                environment,
+            });
+        } catch (error) {
+            this.appLoggerService.error('Failed to send nonce blocked notification', {
+                address,
+                error: error instanceof Error ? error.message : String(error),
+            });
+        }
+    }
+
+    private async nonceBlockedAlertTopic() {
+        return await this.snsTopicFinder.find(
+            { env: this.appConfigService.getEnvironment() },
+            'nonce-blocked',
+            this.appLoggerService.getClassicLogger()
+        );
     }
 
     async getNonceFromDb(senderAddress: Address): Promise<number | null> {

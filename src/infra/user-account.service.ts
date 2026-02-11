@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import type { Address } from 'viem';
-import { createPublicClient, http, keccak256, toBytes } from 'viem';
+import type { Address, Abi } from 'viem';
+import { createPublicClient, http, keccak256, toBytes, parseEventLogs } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { InjectModel } from '@nestjs/sequelize';
 
 import Crypto from '../../../crypto';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
@@ -12,6 +13,13 @@ import { OrganizationAbiService } from '../abi/organization-abi.service';
 import { CommonService } from './common.service';
 import { AccountCreationData } from '../blockchain.types';
 import { ReceiptService } from './receipt.service';
+import { TransactionFailedException } from '../exception/transaction-failed.exception';
+import { proxyWalletAbi, organizationAbi } from '../generated-abi';
+import {
+    FailedBeneficiaryReauthorization,
+    FailedBeneficiaryReauthorizationStatus,
+} from '../../../models/failed-beneficiary-reauthorization.entity';
+import { DatabaseTransactionReceipt } from '../../../models/transactionReceipt.entity';
 
 @Injectable()
 export class UserAccountService {
@@ -22,7 +30,11 @@ export class UserAccountService {
         private readonly walletService: WalletService,
         private readonly organizationAbiService: OrganizationAbiService,
         private readonly receiptService: ReceiptService,
-        private readonly blockchainCommonService: CommonService
+        private readonly blockchainCommonService: CommonService,
+        @InjectModel(FailedBeneficiaryReauthorization)
+        private readonly failedBeneficiaryReauthorizationRepository: typeof FailedBeneficiaryReauthorization,
+        @InjectModel(DatabaseTransactionReceipt)
+        private readonly databaseTransactionReceiptRepository: typeof DatabaseTransactionReceipt
     ) {}
 
     async prepareAccountData(): Promise<AccountCreationData> {
@@ -93,39 +105,224 @@ export class UserAccountService {
         return proxy;
     }
 
+    private async markReceiptForRetention(hash: Address): Promise<void> {
+        try {
+            await this.databaseTransactionReceiptRepository.update(
+                { retain: true },
+                { where: { transactionHash: hash } }
+            );
+            this.appLoggerService.log('Marked receipt for retention', { hash });
+        } catch (error) {
+            this.appLoggerService.error('Failed to mark receipt for retention', {
+                hash,
+                error: error?.message || String(error),
+            });
+        }
+    }
+
+    private async validateTransactionReceipt(
+        hash: Address,
+        operationType: string,
+        context: Record<string, unknown>,
+        abi?: Abi,
+        expectedEventName?: string
+    ) {
+        const receipt = await this.receiptService.getTransactionReceipt(hash);
+
+        if (!receipt) {
+            this.appLoggerService.error(`${operationType} receipt not available`, {
+                hash,
+                operation: operationType,
+                ...context,
+            });
+            const error = new TransactionFailedException(operationType, hash, 'no receipt');
+            await this.handleAuthorizationFailure(context, error);
+            return null;
+        }
+
+        if (receipt.status !== 'success') {
+            this.appLoggerService.error(`${operationType} transaction failed on blockchain`, {
+                hash,
+                status: receipt.status,
+                operation: operationType,
+                ...context,
+            });
+            await this.markReceiptForRetention(hash);
+            const error = new TransactionFailedException(operationType, hash, receipt.status);
+            await this.handleAuthorizationFailure(context, error);
+            return null;
+        }
+
+        // Decode and validate events
+        if (abi && receipt.logs.length > 0) {
+            try {
+                const decodedEvents = parseEventLogs({
+                    abi,
+                    logs: receipt.logs,
+                });
+
+                this.appLoggerService.log(`${operationType} decoded events`, {
+                    hash,
+                    operation: operationType,
+                    eventsCount: decodedEvents.length,
+                    events: decodedEvents.map((event) => ({
+                        eventName: event.eventName,
+                        args: event.args,
+                    })),
+                    context,
+                });
+
+                // Validate expected event is present
+                if (expectedEventName) {
+                    const hasExpectedEvent = decodedEvents.some((e) => e.eventName === expectedEventName);
+                    if (!hasExpectedEvent) {
+                        this.appLoggerService.error(`${operationType} missing expected event`, {
+                            hash,
+                            expectedEvent: expectedEventName,
+                            actualEvents: decodedEvents.map((e) => e.eventName),
+                            operation: operationType,
+                            ...context,
+                        });
+                        const error = new TransactionFailedException(
+                            operationType,
+                            hash,
+                            `missing ${expectedEventName} event`
+                        );
+                        await this.handleAuthorizationFailure(context, error);
+                        return null;
+                    }
+                }
+            } catch (error) {
+                // Re-throw if it's already our custom exception
+                if (error instanceof TransactionFailedException) {
+                    throw error;
+                }
+                this.appLoggerService.error(`Failed to decode events for ${operationType}`, {
+                    hash,
+                    operation: operationType,
+                    error: error?.message || String(error),
+                    logsCount: receipt.logs.length,
+                });
+            }
+        }
+
+        return receipt;
+    }
+
+    private async handleAuthorizationFailure(
+        context: Record<string, unknown>,
+        error: TransactionFailedException
+    ): Promise<void> {
+        const beneficiaryId = context.beneficiaryId as string | undefined;
+        const shouldQueue = beneficiaryId && this.blockchainConfigService.shouldQueueFailedAuthorizations();
+
+        if (!shouldQueue) {
+            throw error;
+        }
+
+        try {
+            const existingRecord = await this.failedBeneficiaryReauthorizationRepository.findOne({
+                where: {
+                    beneficiaryId,
+                    status: FailedBeneficiaryReauthorizationStatus.PENDING,
+                },
+            });
+
+            if (existingRecord) {
+                this.appLoggerService.debug('Pending reauthorization record already exists', { beneficiaryId });
+                return;
+            }
+
+            await this.failedBeneficiaryReauthorizationRepository.create({
+                id: crypto.randomUUID(),
+                beneficiaryId,
+                status: FailedBeneficiaryReauthorizationStatus.PENDING,
+                errorMessage: error.message,
+            });
+
+            this.appLoggerService.log('Queued failed authorization for retry', { beneficiaryId });
+        } catch (queueError) {
+            this.appLoggerService.error('Failed to queue authorization for retry', {
+                beneficiaryId,
+                error: queueError,
+            });
+            throw error;
+        }
+    }
+
     async authorize(params: {
         proxyContractAddress: Address;
         blockchainAddress: Address;
         role: 'VENDOR' | 'BENEFICIARY';
+        beneficiaryId?: string;
     }) {
         this.appLoggerService.debug('UserAccount.authorize called', {
             role: params.role,
             proxyContractAddress: params.proxyContractAddress,
             blockchainAddress: params.blockchainAddress,
+            beneficiaryId: params.beneficiaryId,
         });
         const organizationAddress = this.blockchainConfigService.getContractAddress() as Address;
         const ownerKey = this.blockchainCommonService.getAuthorizedSecret();
 
-        await this.walletService.authorizeProxy(
+        const proxyAuthHash = await this.walletService.authorizeProxy(
             params.proxyContractAddress,
             organizationAddress,
             params.blockchainAddress,
             ownerKey
         );
 
+        const proxyAuthReceipt = await this.validateTransactionReceipt(
+            proxyAuthHash,
+            'ProxyAuthorization',
+            {
+                role: params.role,
+                proxyContractAddress: params.proxyContractAddress,
+                beneficiaryId: params.beneficiaryId,
+            },
+            proxyWalletAbi,
+            'Authorized'
+        );
+
+        if (!proxyAuthReceipt) {
+            return null;
+        }
+
+        this.appLoggerService.debug('Proxy authorization completed successfully', {
+            role: params.role,
+            hash: proxyAuthHash,
+        });
+
         const roleHash = keccak256(toBytes(params.role)) as `0x${string}`;
-        const txHash = await this.organizationAbiService.adjustUserRole({
+        const roleAssignmentHash = await this.organizationAbiService.adjustUserRole({
             account: params.proxyContractAddress,
             roleHash,
             byKey: ownerKey,
         });
 
-        const receipt = await this.receiptService.getTransactionReceipt(txHash);
-        this.appLoggerService.log('UserAccount.authorize result', {
+        const roleAssignmentReceipt = await this.validateTransactionReceipt(
+            roleAssignmentHash,
+            'RoleAssignment',
+            {
+                role: params.role,
+                proxyContractAddress: params.proxyContractAddress,
+                beneficiaryId: params.beneficiaryId,
+            },
+            organizationAbi,
+            'RoleAdjusted'
+        );
+
+        if (!roleAssignmentReceipt) {
+            return null;
+        }
+
+        this.appLoggerService.log('UserAccount.authorize completed successfully', {
             role: params.role,
-            txHash,
-            receiptStatus: receipt?.status,
+            proxyAuthHash,
+            roleAssignmentHash,
+            proxyContractAddress: params.proxyContractAddress,
         });
-        return receipt;
+
+        return roleAssignmentReceipt;
     }
 }

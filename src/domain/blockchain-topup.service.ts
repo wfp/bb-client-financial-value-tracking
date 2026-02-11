@@ -1,4 +1,4 @@
-import type { Address, Hex } from 'viem';
+import type { Address, Hash, Hex } from 'viem';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 
@@ -16,10 +16,13 @@ import { BigNumber } from '../../../utils/bigNumber';
 import { StatusTransitions } from '../../../models/statusTransition';
 import { TokensSelectionException } from '../exception/tokens-selection.exception';
 import { BlockchainAuthorizedSecretMissingException } from '../exception/blockchain-authorized-secret-missing.exception';
+import { GasEstimationException } from '../exception/gas-estimation.exception';
+import { NotEnoughFundsException } from '../exception/not-enough-funds.exception';
 import { LimitationUtil } from '../../product-limitation/helper/limitation-util';
 import { TopUpBatchParams, TopUpBatchResponse, TopUpBeneficiaryPayload, TopUpParams } from '../blockchain.types';
 import { UsedNonceService } from '../infra/used-nonce.service';
 import { ReceiptService } from '../infra/receipt.service';
+import { TransactionFailureLoggerService } from '../infra/transaction-failure-logger.service';
 
 @Injectable()
 export class BlockchainTopupService {
@@ -35,7 +38,8 @@ export class BlockchainTopupService {
         @InjectClassicModel(classicModelsAliases.Transaction)
         private readonly transactionRepository: TransactionModel,
         @InjectModel(EntitlementToken)
-        private readonly entitlementTokenRepository: typeof EntitlementToken
+        private readonly entitlementTokenRepository: typeof EntitlementToken,
+        private readonly transactionFailureLoggerService: TransactionFailureLoggerService
     ) {}
 
     async topUp(params: TopUpParams): Promise<TopUpBatchResponse> {
@@ -97,11 +101,30 @@ export class BlockchainTopupService {
             token: tokenAddress,
         });
 
-        const hash = await this.tokenService.topUpBatch({
-            token: tokenAddress,
-            beneficiaries: addresses,
-            amounts,
-        });
+        let hash: Hash;
+        try {
+            hash = await this.tokenService.topUpBatch({
+                token: tokenAddress,
+                beneficiaries: addresses,
+                amounts,
+            });
+        } catch (error) {
+            if (error instanceof GasEstimationException || error instanceof NotEnoughFundsException) {
+                this.logger.warn('Gas estimation failed, marking transaction as failed', {
+                    transactionId: transactionRecord.id,
+                    error: error.message,
+                });
+                transactionRecord.status = TransactionStatuses.failed;
+                transactionRecord.blockchainEvent = error.message;
+                await transactionRecord.save();
+                this.transactionFailureLoggerService.logTransactionFailedOnGasEstimate(transactionRecord.type);
+                return {
+                    blockchainTransaction: transactionRecord as TransactionInstance,
+                    clusterId,
+                };
+            }
+            throw error;
+        }
 
         await transactionRecord.update({ blockchainHash: hash });
 
@@ -138,6 +161,10 @@ export class BlockchainTopupService {
         transitions.transitionTo(finalStatus);
         transactionRecord.blockchainEvent = receiptSuccess ? 'Minted' : 'Error';
         await transactionRecord.save();
+
+        if (!receiptSuccess) {
+            this.transactionFailureLoggerService.logTransactionFailed(transactionRecord.type);
+        }
 
         const duration = Date.now() - startTime;
         this.logger.log('TopUpBatch transaction completed', {

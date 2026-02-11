@@ -8,6 +8,8 @@ import { TransactionAttributes, TransactionInstance } from '../../models/transac
 // Configuration Types
 // ============================================================================
 
+export type BlockchainClientType = 'besu' | 'parity';
+
 export interface ClusterCleanerConfig {
     fetchInterval: number;
     cleanInterval: number;
@@ -19,6 +21,7 @@ export interface BlockchainConfig {
     parityUrl: string;
     archiveNodeUrl: string;
     chainId: string;
+    clientType?: BlockchainClientType;
     contractAuthorizedAddress?: string;
     contractAuthorizedSecret?: string;
     contractAddress?: string;
@@ -32,6 +35,7 @@ export interface BlockchainConfig {
     categoryToTokenId?: string;
     receiptObserverInterval?: number;
     autoFundAccounts?: 'true' | 'false';
+    gasEstimationMultiplier?: string;
 }
 
 // ============================================================================

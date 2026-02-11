@@ -39,6 +39,8 @@ import { BeneficiaryPrivateKeyMissingException } from '../exception/beneficiary-
 import { BeneficiaryInitializationVectorMissingException } from '../exception/beneficiary-initialization-vector-missing.exception';
 import { TokensSelectionException } from '../exception/tokens-selection.exception';
 import { TokenBalanceMismatchException } from '../exception/token-balance-mismatch.exception';
+import { GasEstimationException } from '../exception/gas-estimation.exception';
+import { NotEnoughFundsException } from '../exception/not-enough-funds.exception';
 import { OrganizationContractAddressMissingException } from '../exception/organization-contract-address-missing.exception';
 import { TransactionIdentifierMissingAfterCreationException } from '../exception/transaction-identifier-missing.exception';
 import {
@@ -54,7 +56,9 @@ import { UsedNonceService } from '../infra/used-nonce.service';
 import { AppConfigService } from '../../app-config/app-config.service';
 import { BlockchainTokenService } from './blockchain-token.service';
 import { ReceiptService } from '../infra/receipt.service';
+import { TransactionFailureLoggerService } from '../infra/transaction-failure-logger.service';
 import { TokenUsed } from '../tokens/token.types';
+import { ProxyWalletAbiService } from '../abi/proxy-wallet-abi.service';
 
 const BENEFICIARY_ROLE = 'BENEFICIARY';
 
@@ -71,6 +75,7 @@ export class BlockchainBeneficiaryService {
         private readonly blockchainCommonService: CommonService,
         private readonly receiptService: ReceiptService,
         private readonly userAccountService: UserAccountService,
+        private readonly proxyWalletAbiService: ProxyWalletAbiService,
         @InjectClassicModel(classicModelsAliases.Transaction)
         private readonly transactionRepository: TransactionModel,
         @InjectClassicModel(classicModelsAliases.Vendor)
@@ -78,7 +83,8 @@ export class BlockchainBeneficiaryService {
         @InjectModel(Beneficiary)
         private readonly beneficiaryRepository: typeof Beneficiary,
         @InjectModel(TransactionTokens)
-        private readonly transactionTokensRepository: typeof TransactionTokens
+        private readonly transactionTokensRepository: typeof TransactionTokens,
+        private readonly transactionFailureLoggerService: TransactionFailureLoggerService
     ) {}
 
     async getBalance(
@@ -174,17 +180,43 @@ export class BlockchainBeneficiaryService {
         return proxyAddress;
     }
 
-    async authorize(params: { proxyContractAddress: Address; blockchainAddress: Address }) {
+    async authorize(params: { proxyContractAddress: Address; blockchainAddress: Address; beneficiaryId?: string }) {
         const startTime = Date.now();
-        this.appLoggerService.debug('BeneficiaryBlockchain.authorize called');
+        this.appLoggerService.debug('BeneficiaryBlockchain.authorize called', {
+            beneficiaryId: params.beneficiaryId,
+        });
         const result = await this.userAccountService.authorize({
             proxyContractAddress: params.proxyContractAddress,
             blockchainAddress: params.blockchainAddress,
             role: BENEFICIARY_ROLE,
+            beneficiaryId: params.beneficiaryId,
         });
         const duration = Date.now() - startTime;
         this.appLoggerService.log('BeneficiaryBlockchain.authorize completed', {
             proxyContractAddress: params.proxyContractAddress,
+            beneficiaryId: params.beneficiaryId,
+            duration,
+        });
+        return result;
+    }
+
+    async isAuthorized(params: { proxy: Address; owner: Address }): Promise<boolean> {
+        const startTime = Date.now();
+        this.appLoggerService.debug('BeneficiaryBlockchain.isAuthorized called', {
+            proxy: params.proxy,
+            owner: params.owner,
+        });
+        const organizationAddress = this.blockchainConfigService.getContractAddress() as Address;
+        const result = await this.proxyWalletAbiService.isAuthorized({
+            proxy: params.proxy,
+            organization: organizationAddress,
+            owner: params.owner,
+        });
+        const duration = Date.now() - startTime;
+        this.appLoggerService.debug('BeneficiaryBlockchain.isAuthorized result', {
+            proxy: params.proxy,
+            owner: params.owner,
+            isAuthorized: result,
             duration,
         });
         return result;
@@ -337,15 +369,31 @@ export class BlockchainBeneficiaryService {
             throw new OrganizationContractAddressMissingException();
         }
 
-        const hash = await this.spendInBlockchain({
-            beneficiaryProxy: beneficiary.proxyContractAddress as Address,
-            orgAddress: organizationAddress as Address,
-            vendorProxy: vendor.proxyContractAddress as Address,
-            txId: txId,
-            tokens: tokenAddresses,
-            amounts: tokenAmounts,
-            beneficiaryKey,
-        });
+        let hash: Hash;
+        try {
+            hash = await this.spendInBlockchain({
+                beneficiaryProxy: beneficiary.proxyContractAddress as Address,
+                orgAddress: organizationAddress as Address,
+                vendorProxy: vendor.proxyContractAddress as Address,
+                txId: txId,
+                tokens: tokenAddresses,
+                amounts: tokenAmounts,
+                beneficiaryKey,
+            });
+        } catch (error) {
+            if (error instanceof GasEstimationException || error instanceof NotEnoughFundsException) {
+                this.appLoggerService.warn('Gas estimation failed, marking transaction as failed', {
+                    transactionId: transaction.id,
+                    error: error.message,
+                });
+                transaction.status = TransactionStatuses.failed;
+                transaction.blockchainEvent = error.message;
+                await transaction.save();
+                this.transactionFailureLoggerService.logTransactionFailedOnGasEstimate(transaction.type);
+                return transaction;
+            }
+            throw error;
+        }
 
         transaction.blockchainHash = hash;
 
@@ -384,6 +432,10 @@ export class BlockchainBeneficiaryService {
         transitions.transitionTo(finalStatus);
         transaction.blockchainEvent = receiptSuccess ? 'Transfer' : 'Error';
         await transaction.save();
+
+        if (!receiptSuccess) {
+            this.transactionFailureLoggerService.logTransactionFailed(transaction.type);
+        }
 
         if (!transaction.id) {
             throw new TransactionIdentifierMissingAfterCreationException();

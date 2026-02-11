@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { ConfigurationMissingException } from '../exception/configuration-missing.exception';
 import { InvalidConfigurationException } from '../exception/invalid-configuration.exception';
+import { DEFAULT_GAS_ESTIMATION_MULTIPLIER } from '../blockchain.const';
 
 @Injectable()
 export class BlockchainConfigService {
@@ -97,5 +98,31 @@ export class BlockchainConfigService {
     getReceiptFetchInterval(): number {
         const interval = this.configService.get<string>('blockchain.receiptFetchInterval');
         return interval ? Number(interval) : 2500; // Default to 2500ms (2.5 seconds)
+    }
+
+    getClientType(): 'besu' | 'parity' {
+        const clientType = this.configService.get<'besu' | 'parity'>('blockchain.clientType');
+        return clientType || 'parity'; // Default to 'parity' for backward compatibility
+    }
+
+    retryOnSpecificErrors(): boolean {
+        const value = this.configService.get<string>('blockchain.retryOnSpecificErrors');
+        return value === 'true'; // Default to false for backward compatibility (retry on all errors)
+    }
+
+    shouldQueueFailedAuthorizations(): boolean {
+        const value = this.configService.get<string>('blockchain.queueFailedAuthorizations');
+        return value === 'true';
+    }
+
+    getGasEstimationMultiplier(): number {
+        const value = this.configService.get<string>('blockchain.gasEstimationMultiplier');
+        if (value) {
+            const multiplier = Number(value);
+            if (!isNaN(multiplier) && multiplier > 0) {
+                return multiplier;
+            }
+        }
+        return DEFAULT_GAS_ESTIMATION_MULTIPLIER;
     }
 }

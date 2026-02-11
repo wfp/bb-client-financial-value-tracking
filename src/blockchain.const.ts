@@ -7,3 +7,6 @@ export const RECEIPT_FETCH_RETRIES = 100;
 
 export const DB_QUERY_TIMEOUT = 10000; // 10 seconds
 export const BLOCKCHAIN_FALLBACK_EVERY_NTH_ATTEMPT = 5;
+
+// Default gas estimation multiplier (10% buffer for safety)
+export const DEFAULT_GAS_ESTIMATION_MULTIPLIER = 1.1;

@@ -47,4 +47,21 @@ export class ProxyWalletAbiService {
         this.appLoggerService.debug('ProxyWalletAbi.execute result', { hash });
         return hash;
     }
+
+    async isAuthorized(params: { proxy: Address; organization: Address; owner: Address }): Promise<boolean> {
+        this.appLoggerService.debug('ProxyWalletAbi.isAuthorized called', {
+            proxy: params.proxy,
+            organization: params.organization,
+            owner: params.owner,
+        });
+        const result = await this.blockchainOperationService.publicClientReadContract({
+            abi: proxyWalletAbi,
+            address: params.proxy,
+            functionName: 'isAuthorized',
+            args: [params.organization, params.owner],
+            authorizationList: undefined,
+        });
+        this.appLoggerService.debug('ProxyWalletAbi.isAuthorized result', { result });
+        return result as boolean;
+    }
 }
