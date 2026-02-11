@@ -21,6 +21,7 @@ import { TransactionTokens } from '../../../models/transaction-tokens.entity';
 import { TokenService } from '../infra/token.service';
 import { OrganizationAbiService } from '../abi/organization-abi.service';
 import { CommonService } from '../infra/common.service';
+import { BlockchainTokenService } from './blockchain-token.service';
 import { ExpirationTokenTypes } from '../blockchain.types';
 import { TokensForTransfer } from '../tokens/tokens-for-transfer';
 import { TokensSquasher } from '../tokens/tokens-squasher';
@@ -60,7 +61,8 @@ export class BlockchainTransactionService {
         private readonly beneficiaryRepository: typeof Beneficiary,
         @InjectModel(TransactionTokens)
         private readonly transactionTokensRepository: typeof TransactionTokens,
-        private readonly transactionFailureLoggerService: TransactionFailureLoggerService
+        private readonly transactionFailureLoggerService: TransactionFailureLoggerService,
+        private readonly blockchainTokenService: BlockchainTokenService
     ) {}
 
     private getAuthorizedSecret(): string {
@@ -147,21 +149,6 @@ export class BlockchainTransactionService {
         return this.blockchainCommonService.negatedBlockchainAmount(blockchainAmount);
     }
 
-    private async saveTokenUsageRecord(
-        transactionId: number,
-        tokens: { address: Address; balance: BigNumber }[],
-        receiptSuccess: boolean,
-        originalTxId?: string
-    ): Promise<void> {
-        const tokenRecords = tokens.map((token) => ({ address: token.address, balance: token.balance }));
-        await this.transactionTokensRepository.create({
-            transactionNumber: transactionId,
-            originalTxId: originalTxId || null,
-            tokens: tokenRecords,
-            status: receiptSuccess ? 'outstanding' : 'failed',
-        });
-    }
-
     private async createPendingTransaction(createTransaction: TransactionAttributes): Promise<{
         transaction: TransactionInstance;
         requestedStatus: TransactionStatus | undefined;
@@ -179,9 +166,7 @@ export class BlockchainTransactionService {
         transaction: TransactionInstance,
         hash: Hash,
         requestedStatus: TransactionStatus | undefined,
-        eventName: string,
-        tokens: { address: Address; balance: BigNumber }[],
-        originalTxId?: string
+        eventName: string
     ): Promise<{ receiptSuccess: boolean; finalStatus: TransactionStatus }> {
         transaction.blockchainHash = hash;
         await transaction.save();
@@ -194,8 +179,11 @@ export class BlockchainTransactionService {
             eventName
         );
 
-        // Save token usage record
-        await this.saveTokenUsageRecord(transaction.id, tokens, receiptSuccess, originalTxId);
+        // Update token record status based on receipt
+        await this.blockchainTokenService.updateTokenRecordStatus(
+            transaction.id,
+            receiptSuccess ? 'outstanding' : 'failed'
+        );
 
         return { receiptSuccess, finalStatus };
     }
@@ -304,6 +292,12 @@ export class BlockchainTransactionService {
         const tokenAddresses = tokens.map((token) => token.address as Address);
         const tokenAmounts = this.convertTokensToBlockchainAmounts(tokens);
 
+        // Create pending token record BEFORE blockchain tx
+        await this.blockchainTokenService.createPendingTokenRecord(
+            transaction.id,
+            tokens.map((token) => ({ address: token.address as Address, balance: token.balance }))
+        );
+
         // Execute unload (burn tokens)
         let hash: Hash;
         try {
@@ -314,6 +308,7 @@ export class BlockchainTransactionService {
                 byKey: authorizedSecret,
             });
         } catch (error) {
+            await this.blockchainTokenService.updateTokenRecordStatus(transaction.id, 'failed');
             if (this.isGasEstimationError(error)) {
                 return this.handleGasEstimationFailure(
                     transaction,
@@ -327,8 +322,7 @@ export class BlockchainTransactionService {
             transaction,
             hash,
             requestedStatus,
-            'Burned',
-            tokens.map((token) => ({ address: token.address as Address, balance: token.balance }))
+            'Burned'
         );
 
         const duration = Date.now() - startTime;
@@ -381,7 +375,7 @@ export class BlockchainTransactionService {
 
         // Get tokens used in original transaction
         const originalTokensRecord = await this.transactionTokensRepository.findOne({
-            where: { originalTxId },
+            where: { originalTxId, status: 'outstanding' },
         });
 
         if (!originalTokensRecord || !originalTokensRecord.tokens) {
@@ -452,6 +446,9 @@ export class BlockchainTransactionService {
         // Convert to BigInt for Viem (the blockchain expects int256 array)
         const negativeAmounts = amountsConverted.map((amount) => BigInt(amount));
 
+        // Create pending token record BEFORE blockchain tx
+        await this.blockchainTokenService.createPendingTokenRecord(transaction.id, squashedTokens, originalTxId);
+
         let hash: Hash;
         try {
             hash = await this.organizationAbiService.adjust({
@@ -463,6 +460,7 @@ export class BlockchainTransactionService {
                 byKey: authorizedSecret,
             });
         } catch (error) {
+            await this.blockchainTokenService.updateTokenRecordStatus(transaction.id, 'failed');
             if (this.isGasEstimationError(error)) {
                 return this.handleGasEstimationFailure(
                     transaction,
@@ -476,9 +474,7 @@ export class BlockchainTransactionService {
             transaction,
             hash,
             requestedStatus,
-            'Adjusted',
-            squashedTokens,
-            originalTxId
+            'Adjusted'
         );
 
         const duration = Date.now() - startTime;
@@ -578,6 +574,9 @@ export class BlockchainTransactionService {
         // Convert to BigInt for Viem (positive amounts for adjust up)
         const positiveAmounts = amountsConverted.map((amount) => BigInt(amount));
 
+        // Create pending token record BEFORE blockchain tx
+        await this.blockchainTokenService.createPendingTokenRecord(transaction.id, squashedTokens, originalTxId);
+
         // Execute adjustUp transaction directly through organization using adjust (like in old implementation)
         let hash: Hash;
         try {
@@ -590,6 +589,7 @@ export class BlockchainTransactionService {
                 byKey: authorizedSecret,
             });
         } catch (error) {
+            await this.blockchainTokenService.updateTokenRecordStatus(transaction.id, 'failed');
             if (this.isGasEstimationError(error)) {
                 return this.handleGasEstimationFailure(
                     transaction,
@@ -603,9 +603,7 @@ export class BlockchainTransactionService {
             transaction,
             hash,
             requestedStatus,
-            'Adjusted',
-            squashedTokens,
-            originalTxId
+            'Adjusted'
         );
 
         const duration = Date.now() - startTime;

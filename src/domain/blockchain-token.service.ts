@@ -10,6 +10,7 @@ import { TokenService } from '../infra/token.service';
 import { OrganizationAbiService } from '../abi/organization-abi.service';
 import { ExpiringTokenAbiService } from '../abi/expiring-token-abi.service';
 import { EntitlementToken } from '../../../models/entitlement-token.entity';
+import { TransactionTokens } from '../../../models/transaction-tokens.entity';
 import { CommonService } from '../infra/common.service';
 import { LimitationUtil } from '../../product-limitation/helper/limitation-util';
 import { TransactionFailedException } from '../exception/transaction-failed.exception';
@@ -39,8 +40,27 @@ export class BlockchainTokenService {
         private readonly expiringTokenAbiService: ExpiringTokenAbiService,
         private readonly blockchainCommonService: CommonService,
         @InjectModel(EntitlementToken)
-        private readonly entitlementTokenRepository: typeof EntitlementToken
+        private readonly entitlementTokenRepository: typeof EntitlementToken,
+        @InjectModel(TransactionTokens)
+        private readonly transactionTokensRepository: typeof TransactionTokens
     ) {}
+
+    async createPendingTokenRecord(
+        transactionId: number,
+        tokens: { address: Address; balance: BigNumber }[],
+        originalTxId?: string
+    ): Promise<void> {
+        const tokenRecords = tokens.map((token) => ({ address: token.address, balance: token.balance }));
+        await this.transactionTokensRepository.create({
+            transactionNumber: transactionId,
+            originalTxId: originalTxId || null,
+            tokens: tokenRecords,
+        });
+    }
+
+    async updateTokenRecordStatus(transactionId: number, status: 'outstanding' | 'failed'): Promise<void> {
+        await this.transactionTokensRepository.update({ status }, { where: { transactionNumber: transactionId } });
+    }
 
     private getAuthorizedSecret(): string {
         return this.blockchainCommonService.getAuthorizedSecret();
