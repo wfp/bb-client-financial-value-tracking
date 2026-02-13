@@ -14,7 +14,7 @@ import { TransactionTokens } from '../../../models/transaction-tokens.entity';
 import { CommonService } from '../infra/common.service';
 import { LimitationUtil } from '../../product-limitation/helper/limitation-util';
 import { TransactionFailedException } from '../exception/transaction-failed.exception';
-import { ExpirationTokenType, ExpirationTokenTypes, TokenContract } from '../blockchain.types';
+import { ExpirationTokenType, ExpirationTokenTypes, TokenContract, TransactionTokenStatus } from '../blockchain.types';
 import { BlockchainRoles } from '../blockchain.roles';
 import { ReceiptService } from '../infra/receipt.service';
 import { BlockchainStateMismatchException } from '../exception/blockchain-state-mismatch.exception';
@@ -58,7 +58,10 @@ export class BlockchainTokenService {
         });
     }
 
-    async updateTokenRecordStatus(transactionId: number, status: 'outstanding' | 'failed'): Promise<void> {
+    async updateTokenRecordStatus(
+        transactionId: number,
+        status: Extract<TransactionTokenStatus, 'outstanding' | 'failed'>
+    ): Promise<void> {
         await this.transactionTokensRepository.update({ status }, { where: { transactionNumber: transactionId } });
     }
 
