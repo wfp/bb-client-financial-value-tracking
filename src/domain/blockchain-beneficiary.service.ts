@@ -24,7 +24,6 @@ import {
 import { Beneficiary } from '../../../models/beneficiary.entity';
 import { VendorModel } from '../../../models/vendor';
 import { StatusTransitions } from '../../../models/statusTransition';
-import { TransactionTokens } from '../../../models/transaction-tokens.entity';
 import { BlockchainConfigService } from '../infra/blockchain-config.service';
 import { CommonService } from '../infra/common.service';
 import { UserAccountService } from '../infra/user-account.service';
@@ -57,7 +56,6 @@ import { AppConfigService } from '../../app-config/app-config.service';
 import { BlockchainTokenService } from './blockchain-token.service';
 import { ReceiptService } from '../infra/receipt.service';
 import { TransactionFailureLoggerService } from '../infra/transaction-failure-logger.service';
-import { TokenUsed } from '../tokens/token.types';
 import { ProxyWalletAbiService } from '../abi/proxy-wallet-abi.service';
 
 const BENEFICIARY_ROLE = 'BENEFICIARY';
@@ -82,9 +80,8 @@ export class BlockchainBeneficiaryService {
         private readonly vendorRepository: VendorModel,
         @InjectModel(Beneficiary)
         private readonly beneficiaryRepository: typeof Beneficiary,
-        @InjectModel(TransactionTokens)
-        private readonly transactionTokensRepository: typeof TransactionTokens,
-        private readonly transactionFailureLoggerService: TransactionFailureLoggerService
+        private readonly transactionFailureLoggerService: TransactionFailureLoggerService,
+        private readonly blockchainTokenService: BlockchainTokenService
     ) {}
 
     async getBalance(
@@ -369,6 +366,9 @@ export class BlockchainBeneficiaryService {
             throw new OrganizationContractAddressMissingException();
         }
 
+        // Create pending token record BEFORE blockchain tx
+        await this.blockchainTokenService.createPendingTokenRecord(transaction.id, squashedTokens, txId);
+
         let hash: Hash;
         try {
             hash = await this.spendInBlockchain({
@@ -381,6 +381,7 @@ export class BlockchainBeneficiaryService {
                 beneficiaryKey,
             });
         } catch (error) {
+            await this.blockchainTokenService.updateTokenRecordStatus(transaction.id, 'failed');
             if (error instanceof GasEstimationException || error instanceof NotEnoughFundsException) {
                 this.appLoggerService.warn('Gas estimation failed, marking transaction as failed', {
                     transactionId: transaction.id,
@@ -441,14 +442,11 @@ export class BlockchainBeneficiaryService {
             throw new TransactionIdentifierMissingAfterCreationException();
         }
 
-        const tokenRecords = squashedTokens.map(
-            (token) => ({ address: token.address, balance: token.balance }) as TokenUsed
+        // Update token record status based on receipt
+        await this.blockchainTokenService.updateTokenRecordStatus(
+            transaction.id,
+            receiptSuccess ? 'outstanding' : 'failed'
         );
-        await this.transactionTokensRepository.create({
-            transactionNumber: transaction.id,
-            originalTxId: txId,
-            tokens: tokenRecords,
-        });
 
         const duration = Date.now() - startTime;
         this.appLoggerService.log('BeneficiaryBlockchain.spend completed', {

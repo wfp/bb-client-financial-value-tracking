@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Address, Abi } from 'viem';
+import type { Address, Abi, Hash } from 'viem';
 import { createPublicClient, http, keccak256, toBytes, parseEventLogs } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { InjectModel } from '@nestjs/sequelize';
@@ -105,7 +105,7 @@ export class UserAccountService {
         return proxy;
     }
 
-    private async markReceiptForRetention(hash: Address): Promise<void> {
+    private async markReceiptForRetention(hash: Hash): Promise<void> {
         try {
             await this.databaseTransactionReceiptRepository.update(
                 { retain: true },
@@ -121,11 +121,11 @@ export class UserAccountService {
     }
 
     private async validateTransactionReceipt(
-        hash: Address,
+        hash: Hash,
         operationType: string,
         context: Record<string, unknown>,
-        abi?: Abi,
-        expectedEventName?: string
+        abi: Abi,
+        expectedEventName: string
     ) {
         const receipt = await this.receiptService.getTransactionReceipt(hash);
 
@@ -135,9 +135,7 @@ export class UserAccountService {
                 operation: operationType,
                 ...context,
             });
-            const error = new TransactionFailedException(operationType, hash, 'no receipt');
-            await this.handleAuthorizationFailure(context, error);
-            return null;
+            return this.handleValidationFailure(hash, operationType, context, 'no receipt', false);
         }
 
         if (receipt.status !== 'success') {
@@ -147,66 +145,72 @@ export class UserAccountService {
                 operation: operationType,
                 ...context,
             });
-            await this.markReceiptForRetention(hash);
-            const error = new TransactionFailedException(operationType, hash, receipt.status);
-            await this.handleAuthorizationFailure(context, error);
-            return null;
+            return this.handleValidationFailure(hash, operationType, context, receipt.status);
         }
 
         // Decode and validate events
-        if (abi && receipt.logs.length > 0) {
-            try {
-                const decodedEvents = parseEventLogs({
-                    abi,
-                    logs: receipt.logs,
-                });
+        try {
+            const decodedEvents = parseEventLogs({
+                abi,
+                logs: receipt.logs,
+            });
 
-                this.appLoggerService.log(`${operationType} decoded events`, {
-                    hash,
-                    operation: operationType,
-                    eventsCount: decodedEvents.length,
-                    events: decodedEvents.map((event) => ({
-                        eventName: event.eventName,
-                        args: event.args,
-                    })),
-                    context,
-                });
+            this.appLoggerService.log(`${operationType} decoded events`, {
+                hash,
+                operation: operationType,
+                eventsCount: decodedEvents.length,
+                events: decodedEvents.map((event) => ({
+                    eventName: event.eventName,
+                    args: event.args,
+                })),
+                context,
+            });
 
-                // Validate expected event is present
-                if (expectedEventName) {
-                    const hasExpectedEvent = decodedEvents.some((e) => e.eventName === expectedEventName);
-                    if (!hasExpectedEvent) {
-                        this.appLoggerService.error(`${operationType} missing expected event`, {
-                            hash,
-                            expectedEvent: expectedEventName,
-                            actualEvents: decodedEvents.map((e) => e.eventName),
-                            operation: operationType,
-                            ...context,
-                        });
-                        const error = new TransactionFailedException(
-                            operationType,
-                            hash,
-                            `missing ${expectedEventName} event`
-                        );
-                        await this.handleAuthorizationFailure(context, error);
-                        return null;
-                    }
-                }
-            } catch (error) {
-                // Re-throw if it's already our custom exception
-                if (error instanceof TransactionFailedException) {
-                    throw error;
-                }
-                this.appLoggerService.error(`Failed to decode events for ${operationType}`, {
+            const hasExpectedEvent = decodedEvents.some((e) => e.eventName === expectedEventName);
+            if (!hasExpectedEvent) {
+                this.appLoggerService.error(`${operationType} missing expected event`, {
                     hash,
+                    expectedEvent: expectedEventName,
+                    actualEvents: decodedEvents.map((e) => e.eventName),
                     operation: operationType,
-                    error: error?.message || String(error),
-                    logsCount: receipt.logs.length,
+                    ...context,
                 });
+                return this.handleValidationFailure(hash, operationType, context, `missing ${expectedEventName} event`);
             }
+        } catch (error) {
+            if (error instanceof TransactionFailedException) {
+                throw error;
+            }
+            this.appLoggerService.error(`Failed to decode events for ${operationType}`, {
+                hash,
+                operation: operationType,
+                error: error?.message || String(error),
+                logsCount: receipt.logs.length,
+            });
+            return this.handleValidationFailure(
+                hash,
+                operationType,
+                context,
+                `event decoding failed: ${error?.message || String(error)}`
+            );
         }
 
         return receipt;
+    }
+
+    private async handleValidationFailure(
+        hash: Hash,
+        operationType: string,
+        context: Record<string, unknown>,
+        reason: string,
+        retainReceipt = true
+    ): Promise<null> {
+        if (retainReceipt) {
+            await this.markReceiptForRetention(hash);
+        }
+        const error = new TransactionFailedException(operationType, hash, reason);
+        await this.handleAuthorizationFailure(context, error);
+        return null;
     }
 
     private async handleAuthorizationFailure(
