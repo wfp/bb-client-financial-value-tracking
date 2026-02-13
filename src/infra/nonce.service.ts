@@ -140,6 +140,29 @@ export class NonceService {
         }
     }
 
+    async deleteDBNonceRecord(address: Address): Promise<void> {
+        const lowerAddress = address.toLowerCase() as Address;
+
+        this.appLoggerService.warn('NonceService.deleteDBNonceRecord called', {
+            address: lowerAddress,
+        });
+
+        const deletedCount = await this.blockchainAddressNonceRepository.destroy({
+            where: { blockchainAddress: lowerAddress },
+        });
+
+        if (deletedCount > 0) {
+            this.appLoggerService.log('Deleted nonce record from database', {
+                address: lowerAddress,
+                deletedCount,
+            });
+
+            await this.sendNonceDeletedNotification(lowerAddress);
+        } else {
+            this.appLoggerService.debug('No nonce record found to delete', { address: lowerAddress });
+        }
+    }
+
     private async sendNonceBlockedNotification(address: string, reason: string): Promise<void> {
         try {
             const environment = this.appConfigService.getEnvironment();
@@ -186,6 +209,57 @@ export class NonceService {
         return await this.snsTopicFinder.find(
             { env: this.appConfigService.getEnvironment() },
             'nonce-blocked',
+            this.appLoggerService.getClassicLogger()
+        );
+    }
+
+    private async sendNonceDeletedNotification(address: string): Promise<void> {
+        try {
+            const environment = this.appConfigService.getEnvironment();
+            const timestamp = new Date().toISOString();
+
+            const message = [
+                'WARNING: Blockchain address nonce database record has been deleted',
+                '',
+                `Environment: ${environment}`,
+                `Address: ${address}`,
+                `Timestamp: ${timestamp}`,
+                '',
+                'Reason:',
+                '- Database nonce management exhausted all retry attempts',
+                '',
+                'Impact:',
+                '- The nonce record has been removed from the database',
+                '- Next transaction will fetch nonce directly from the blockchain',
+                '- This is a recovery mechanism to resolve nonce desynchronization',
+                '',
+                'Recovery Action:',
+                '1. Monitor the next transaction attempt for this address',
+                '2. Verify blockchain network connectivity and status',
+                '3. Check database health and connection pool status',
+                '',
+                'The system will automatically fetch the current nonce from the blockchain on the next transaction attempt.',
+            ].join('\n');
+
+            const snsTopic = await this.nonceDeletedAlertTopic();
+            await snsTopic.publish(message);
+
+            this.appLoggerService.log('Nonce deleted notification sent successfully', {
+                address,
+                environment,
+            });
+        } catch (error) {
+            this.appLoggerService.error('Failed to send nonce deleted notification', {
+                address,
+                error: error instanceof Error ? error.message : String(error),
+            });
+        }
+    }
+
+    private async nonceDeletedAlertTopic() {
+        return await this.snsTopicFinder.find(
+            { env: this.appConfigService.getEnvironment() },
+            'nonce-deleted',
             this.appLoggerService.getClassicLogger()
         );
     }

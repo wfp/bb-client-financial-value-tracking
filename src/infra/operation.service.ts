@@ -29,6 +29,7 @@ import { BlockReceiptResult } from '../blockchain.types';
 import { AddressBlockedException } from '../exception/address-blocked.exception';
 import { GasEstimationException } from '../exception/gas-estimation.exception';
 import { NotEnoughFundsException } from '../exception/not-enough-funds.exception';
+import { MaxRetryAttemptsReachedException } from '../exception/max-retry-attempts-reached.exception';
 
 @Injectable()
 export class OperationService {
@@ -167,12 +168,17 @@ export class OperationService {
                 error,
             });
 
-            // Block nonce generation for this address after all retries failed
-            // This prevents cascading transaction failures due to nonce desync
-            await this.nonceService.onTransactionFailed(
-                senderAddress,
-                (error as any)?.message || (error as any)?.shortMessage || String(error)
-            );
+            if (error instanceof MaxRetryAttemptsReachedException) {
+                // Delete the nonce record from the database to prevent cascading transaction failures due to nonce desync
+                await this.nonceService.deleteDBNonceRecord(senderAddress);
+            } else {
+                // Block nonce generation for this address after all retries failed
+                // This prevents cascading transaction failures due to nonce desync
+                await this.nonceService.onTransactionFailed(
+                    senderAddress,
+                    (error as any)?.message || (error as any)?.shortMessage || String(error)
+                );
+            }
 
             throw error;
         }
