@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Address, Hash } from 'viem';
 import type { Transaction } from 'sequelize';
-import { InjectModel } from '@nestjs/sequelize';
 
 import { Balance, TokenContractWithBalance, ExpirationTokenTypes, ExpirationTokenType } from '../blockchain.types';
 import { BigNumber } from '../../../utils/bigNumber';
@@ -20,7 +19,6 @@ import {
     TransactionModel,
     TransactionStatuses,
 } from '../../../models/transaction';
-import { TransactionTokens } from '../../../models/transaction-tokens.entity';
 import { InjectClassicModel } from '../../app-config/database.providers';
 import { classicModelsAliases } from '../../../models';
 import { TokensSquasher } from '../tokens/tokens-squasher';
@@ -35,6 +33,7 @@ import { NotEnoughFundsException } from '../exception/not-enough-funds.exception
 import { UsedNonceService } from '../infra/used-nonce.service';
 import { ReceiptService } from '../infra/receipt.service';
 import { TransactionFailureLoggerService } from '../infra/transaction-failure-logger.service';
+import { BlockchainTokenService } from './blockchain-token.service';
 
 const VENDOR_ROLE = 'VENDOR';
 
@@ -55,9 +54,8 @@ export class BlockchainVendorService {
         private readonly vendorRepository: VendorModel,
         @InjectClassicModel(classicModelsAliases.Transaction)
         private readonly transactionRepository: TransactionModel,
-        @InjectModel(TransactionTokens)
-        private readonly transactionTokensRepository: typeof TransactionTokens,
-        private readonly transactionFailureLoggerService: TransactionFailureLoggerService
+        private readonly transactionFailureLoggerService: TransactionFailureLoggerService,
+        private readonly blockchainTokenService: BlockchainTokenService
     ) {}
 
     async authorize(params: { proxyContractAddress: Address; blockchainAddress: Address }) {
@@ -240,6 +238,9 @@ export class BlockchainVendorService {
             total: totalTokenBalance.toString(),
         });
 
+        // Create pending token record BEFORE blockchain tx
+        await this.blockchainTokenService.createPendingTokenRecord(transactionRecord.id, params.tokens);
+
         let hash: Hash;
         try {
             hash = await this.tokenService.unload({
@@ -249,6 +250,7 @@ export class BlockchainVendorService {
                 byKey: authorizedSecret,
             });
         } catch (error) {
+            await this.blockchainTokenService.updateTokenRecordStatus(transactionRecord.id, 'failed');
             if (error instanceof GasEstimationException || error instanceof NotEnoughFundsException) {
                 this.appLoggerService.warn('Gas estimation failed, marking transaction as failed', {
                     transactionId: transactionRecord.id,
@@ -302,12 +304,11 @@ export class BlockchainVendorService {
             this.transactionFailureLoggerService.logTransactionFailed(transactionRecord.type);
         }
 
-        // Save token usage record
-        await this.transactionTokensRepository.create({
-            transactionNumber: transactionRecord.id,
-            originalTxId: null,
-            tokens: params.tokens.map((token) => ({ address: token.address, balance: token.balance })),
-        });
+        // Update token record status based on receipt
+        await this.blockchainTokenService.updateTokenRecordStatus(
+            transactionRecord.id,
+            receiptSuccess ? 'outstanding' : 'failed'
+        );
 
         const duration = Date.now() - startTime;
         this.appLoggerService.log('VendorBlockchain.reclaimBalance completed', {
