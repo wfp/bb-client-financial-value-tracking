@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Hash } from 'viem';
-import * as retry from 'async-retry';
+import retry from 'async-retry';
 
 import { AppLoggerService } from '../../app-logger/app-logger.service';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';

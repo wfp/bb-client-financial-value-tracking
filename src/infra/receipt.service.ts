@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { type Hash, type TransactionReceipt, type Address } from 'viem';
-import * as retry from 'async-retry';
+import retry from 'async-retry';
 
 import { RECEIPT_FETCH_RETRIES, DB_QUERY_TIMEOUT, BLOCKCHAIN_FALLBACK_EVERY_NTH_ATTEMPT } from '../blockchain.const';
 import { AppLoggerService } from '../../app-logger/app-logger.service';
