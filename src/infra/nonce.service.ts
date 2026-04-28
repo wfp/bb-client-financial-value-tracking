@@ -1,15 +1,14 @@
 import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/sequelize';
 import type { Address } from 'viem';
 import retry from 'async-retry';
 import { Mutex } from 'async-mutex';
 
-import { classicModelsAliases } from '../../../models';
 import { ClientService } from './client.service';
 import { AppLoggerService } from '../../app-logger/app-logger.service';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
 import { BlockchainConfigService } from './blockchain-config.service';
-import { InjectClassicModel } from '../../app-config/database.providers';
-import { BlockchainAddressNonceModel } from '../../../models/blockchainAddressNonce';
+import { BlockchainAddressNonce } from '../../../models/blockchain-address-nonce.entity';
 import { MaxRetryAttemptsReachedException } from '../exception/max-retry-attempts-reached.exception';
 import { SNSTopicFinder } from '../../../aws/sns';
 import { AppConfigService } from '../../app-config/app-config.service';
@@ -24,8 +23,8 @@ export class NonceService {
         private readonly appLoggerService: AppLoggerService,
         private readonly blockchainClientService: ClientService,
         private readonly blockchainConfigService: BlockchainConfigService,
-        @InjectClassicModel(classicModelsAliases.BlockchainAddressNonce)
-        private readonly blockchainAddressNonceRepository: BlockchainAddressNonceModel,
+        @InjectModel(BlockchainAddressNonce)
+        private readonly blockchainAddressNonceRepository: typeof BlockchainAddressNonce,
         private readonly appConfigService: AppConfigService
     ) {}
 
@@ -294,7 +293,7 @@ export class NonceService {
             const nextNonce = await this.getNonceFromBlockchain(senderAddress);
             await this.blockchainAddressNonceRepository.create({
                 blockchainAddress: lowerSenderAddress,
-                nonce: nextNonce,
+                nonce: String(nextNonce),
                 blocked: false,
             });
 
