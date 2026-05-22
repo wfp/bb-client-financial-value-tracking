@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/sequelize';
 import type { Address, Hash } from 'viem';
 import type { Transaction } from 'sequelize';
 
@@ -12,7 +13,7 @@ import { BlockchainConfigService } from '../infra/blockchain-config.service';
 import { CommonService } from '../infra/common.service';
 import { UserAccountService } from '../infra/user-account.service';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
-import { VendorAttributes, VendorInstance, VendorModel } from '../../../models/vendor';
+import { VendorAttributes, Vendor } from '../../../models/vendor.entity';
 import {
     TransactionAttributes,
     TransactionInstance,
@@ -50,8 +51,8 @@ export class BlockchainVendorService {
         private readonly blockchainConfigService: BlockchainConfigService,
         private readonly blockchainCommonService: CommonService,
         private readonly userAccountService: UserAccountService,
-        @InjectClassicModel(classicModelsAliases.Vendor)
-        private readonly vendorRepository: VendorModel,
+        @InjectModel(Vendor)
+        private readonly vendorRepository: typeof Vendor,
         @InjectClassicModel(classicModelsAliases.Transaction)
         private readonly transactionRepository: TransactionModel,
         private readonly transactionFailureLoggerService: TransactionFailureLoggerService,
@@ -74,7 +75,7 @@ export class BlockchainVendorService {
         return result;
     }
 
-    async assignProxyWallet(vendor: VendorInstance): Promise<Address> {
+    async assignProxyWallet(vendor: Vendor): Promise<Address> {
         const startTime = Date.now();
         this.appLoggerService.debug('VendorBlockchain.assignProxyWallet called');
         const proxyAddress = await this.userAccountService.assignProxyWallet(vendor, VENDOR_ROLE);
@@ -87,7 +88,7 @@ export class BlockchainVendorService {
         return proxyAddress;
     }
 
-    async createAccount(attributes: VendorAttributes, transaction?: Transaction): Promise<VendorInstance> {
+    async createAccount(attributes: VendorAttributes, transaction?: Transaction): Promise<Vendor> {
         const startTime = Date.now();
         this.appLoggerService.debug('VendorBlockchain.createVendorAccount called');
         try {

@@ -22,7 +22,7 @@ import {
     TransactionStatuses,
 } from '../../../models/transaction';
 import { Beneficiary } from '../../../models/beneficiary.entity';
-import { VendorModel } from '../../../models/vendor';
+import { Vendor } from '../../../models/vendor.entity';
 import { StatusTransitions } from '../../../models/statusTransition';
 import { BlockchainConfigService } from '../infra/blockchain-config.service';
 import { CommonService } from '../infra/common.service';
@@ -76,8 +76,8 @@ export class BlockchainBeneficiaryService {
         private readonly proxyWalletAbiService: ProxyWalletAbiService,
         @InjectClassicModel(classicModelsAliases.Transaction)
         private readonly transactionRepository: TransactionModel,
-        @InjectClassicModel(classicModelsAliases.Vendor)
-        private readonly vendorRepository: VendorModel,
+        @InjectModel(Vendor)
+        private readonly vendorRepository: typeof Vendor,
         @InjectModel(Beneficiary)
         private readonly beneficiaryRepository: typeof Beneficiary,
         private readonly transactionFailureLoggerService: TransactionFailureLoggerService,

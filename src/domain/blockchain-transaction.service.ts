@@ -16,7 +16,7 @@ import {
 import { InjectClassicModel } from '../../app-config/database.providers';
 import { classicModelsAliases } from '../../../models';
 import { Beneficiary } from '../../../models/beneficiary.entity';
-import { VendorModel } from '../../../models/vendor';
+import { Vendor } from '../../../models/vendor.entity';
 import { TransactionTokens } from '../../../models/transaction-tokens.entity';
 import { TokenService } from '../infra/token.service';
 import { OrganizationAbiService } from '../abi/organization-abi.service';
@@ -55,8 +55,8 @@ export class BlockchainTransactionService {
         private readonly blockchainCommonService: CommonService,
         @InjectClassicModel(classicModelsAliases.Transaction)
         private readonly transactionRepository: TransactionModel,
-        @InjectClassicModel(classicModelsAliases.Vendor)
-        private readonly vendorRepository: VendorModel,
+        @InjectModel(Vendor)
+        private readonly vendorRepository: typeof Vendor,
         @InjectModel(Beneficiary)
         private readonly beneficiaryRepository: typeof Beneficiary,
         @InjectModel(TransactionTokens)
