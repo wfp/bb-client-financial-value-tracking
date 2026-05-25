@@ -10,7 +10,7 @@ import { WalletService } from '../infra/wallet.service';
 import { TokenService } from '../infra/token.service';
 import { BigNumber } from '../../../utils/bigNumber';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
-import { BeneficiaryAttributes, BeneficiaryInstance } from '../../../models/beneficiary.types';
+import { BeneficiaryAttributes, BeneficiaryInstance } from '../../../models/types/beneficiary.types';
 import {
     AmountTokenType,
     AmountTokenTypes,
@@ -20,7 +20,7 @@ import {
 } from '../../../models/transaction.entity';
 import { Beneficiary } from '../../../models/beneficiary.entity';
 import { Vendor } from '../../../models/vendor.entity';
-import { StatusTransitions } from '../../../models/status-transition';
+import { StatusTransitions } from '../../../models/types/status-transition';
 import { BlockchainConfigService } from '../infra/blockchain-config.service';
 import { CommonService } from '../infra/common.service';
 import { UserAccountService } from '../infra/user-account.service';
