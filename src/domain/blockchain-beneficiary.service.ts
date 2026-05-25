@@ -10,7 +10,7 @@ import { WalletService } from '../infra/wallet.service';
 import { TokenService } from '../infra/token.service';
 import { BigNumber } from '../../../utils/bigNumber';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
-import { BeneficiaryAttributes, BeneficiaryInstance } from '../../../models/beneficiary';
+import { BeneficiaryAttributes, BeneficiaryInstance } from '../../../models/beneficiary.types';
 import {
     AmountTokenType,
     AmountTokenTypes,
