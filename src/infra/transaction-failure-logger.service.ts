@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { AppLoggerService } from '../../app-logger/app-logger.service';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
-import { TransactionTypes, TransactionType } from '../../../models/transaction';
+import { TransactionTypes, TransactionType } from '../../../models/transaction.entity';
 
 @Injectable()
 export class TransactionFailureLoggerService {

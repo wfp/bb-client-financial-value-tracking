@@ -2,10 +2,8 @@ import type { Address, Hash, Hex } from 'viem';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 
-import { InjectClassicModel } from '../../app-config/database.providers';
-import { classicModelsAliases } from '../../../models';
 import { EntitlementToken } from '../../../models/entitlement-token.entity';
-import { TransactionInstance, TransactionModel, TransactionStatuses } from '../../../models/transaction';
+import { Transaction, TransactionStatuses } from '../../../models/transaction.entity';
 import { AppLoggerService } from '../../app-logger/app-logger.service';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
 import { TokenService } from '../infra/token.service';
@@ -35,8 +33,8 @@ export class BlockchainTopupService {
         private readonly appConfigService: AppConfigService,
         private readonly receiptService: ReceiptService,
         private readonly usedNonceService: UsedNonceService,
-        @InjectClassicModel(classicModelsAliases.Transaction)
-        private readonly transactionRepository: TransactionModel,
+        @InjectModel(Transaction)
+        private readonly transactionRepository: typeof Transaction,
         @InjectModel(EntitlementToken)
         private readonly entitlementTokenRepository: typeof EntitlementToken,
         private readonly transactionFailureLoggerService: TransactionFailureLoggerService
@@ -85,7 +83,7 @@ export class BlockchainTopupService {
             ...params.transaction,
             status: TransactionStatuses.unknown,
             blockchainHash: '0x0',
-        });
+        } as Partial<Transaction>);
 
         const { addresses, amounts } = this.mapAmountsToBlockchainUnits(params.beneficiaries);
 
@@ -119,7 +117,7 @@ export class BlockchainTopupService {
                 await transactionRecord.save();
                 this.transactionFailureLoggerService.logTransactionFailedOnGasEstimate(transactionRecord.type);
                 return {
-                    blockchainTransaction: transactionRecord as TransactionInstance,
+                    blockchainTransaction: transactionRecord as Transaction,
                     clusterId,
                 };
             }
@@ -151,10 +149,10 @@ export class BlockchainTopupService {
         // Get nonce from transaction
         const nonce = await this.usedNonceService.getUsedNonceFromHash(hash);
         if (nonce !== null) {
-            await transactionRecord.update({ nonce });
+            await transactionRecord.update({ nonce: String(nonce) });
         }
 
-        const transitions = new StatusTransitions(transactionRecord as TransactionInstance);
+        const transitions = new StatusTransitions(transactionRecord as Transaction);
         const finalStatus = receiptSuccess
             ? requestedStatus || TransactionStatuses.unknown
             : TransactionStatuses.failed;
@@ -177,7 +175,7 @@ export class BlockchainTopupService {
         });
 
         return {
-            blockchainTransaction: transactionRecord as TransactionInstance,
+            blockchainTransaction: transactionRecord as Transaction,
             clusterId,
         };
     }

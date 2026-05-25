@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import type { Address, Hash } from 'viem';
-import type { Transaction } from 'sequelize';
+import type { Transaction as SequelizeTransaction } from 'sequelize';
 
 import { Balance, TokenContractWithBalance, ExpirationTokenTypes, ExpirationTokenType } from '../blockchain.types';
 import { BigNumber } from '../../../utils/bigNumber';
@@ -14,14 +14,7 @@ import { CommonService } from '../infra/common.service';
 import { UserAccountService } from '../infra/user-account.service';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
 import { Vendor } from '../../../models/vendor.entity';
-import {
-    TransactionAttributes,
-    TransactionInstance,
-    TransactionModel,
-    TransactionStatuses,
-} from '../../../models/transaction';
-import { InjectClassicModel } from '../../app-config/database.providers';
-import { classicModelsAliases } from '../../../models';
+import { TransactionAttributes, Transaction, TransactionStatuses } from '../../../models/transaction.entity';
 import { TokensSquasher } from '../tokens/tokens-squasher';
 import { VendorProxyAddressRequiredException } from '../exception/vendor-proxy-address-required.exception';
 import { ReclaimTokensMissingException } from '../exception/reclaim-tokens-missing.exception';
@@ -53,8 +46,8 @@ export class BlockchainVendorService {
         private readonly userAccountService: UserAccountService,
         @InjectModel(Vendor)
         private readonly vendorRepository: typeof Vendor,
-        @InjectClassicModel(classicModelsAliases.Transaction)
-        private readonly transactionRepository: TransactionModel,
+        @InjectModel(Transaction)
+        private readonly transactionRepository: typeof Transaction,
         private readonly transactionFailureLoggerService: TransactionFailureLoggerService,
         private readonly blockchainTokenService: BlockchainTokenService
     ) {}
@@ -88,7 +81,7 @@ export class BlockchainVendorService {
         return proxyAddress;
     }
 
-    async createAccount(attributes: Partial<Vendor>, transaction?: Transaction): Promise<Vendor> {
+    async createAccount(attributes: Partial<Vendor>, transaction?: SequelizeTransaction): Promise<Vendor> {
         const startTime = Date.now();
         this.appLoggerService.debug('VendorBlockchain.createVendorAccount called');
         try {
@@ -164,7 +157,7 @@ export class BlockchainVendorService {
         proxyAddress: Address;
         tokens: { address: Address; balance: BigNumber }[];
         transaction: TransactionAttributes;
-    }): Promise<TransactionInstance> {
+    }): Promise<Transaction> {
         const startTime = Date.now();
         const tokenCount = params.tokens?.length ?? 0;
         this.appLoggerService.log('VendorBlockchain.reclaimBalance called', {
@@ -192,7 +185,7 @@ export class BlockchainVendorService {
             ...params.transaction,
             status: TransactionStatuses.unknown,
             blockchainHash: '0x0',
-        });
+        } as Partial<Transaction>);
 
         const squashed = new TokensSquasher<{ address: Address; balance: BigNumber }>().squash(params.tokens);
         const positiveBalances = squashed.filter((token) => token.balance.isGreaterThan(0));
@@ -261,7 +254,7 @@ export class BlockchainVendorService {
                 transactionRecord.blockchainEvent = error.message;
                 await transactionRecord.save();
                 this.transactionFailureLoggerService.logTransactionFailedOnGasEstimate(transactionRecord.type);
-                return transactionRecord as TransactionInstance;
+                return transactionRecord as Transaction;
             }
             throw error;
         }
@@ -320,7 +313,7 @@ export class BlockchainVendorService {
             duration,
         });
 
-        return transactionRecord as TransactionInstance;
+        return transactionRecord as Transaction;
     }
 
     async addBalance(params: {
@@ -329,7 +322,7 @@ export class BlockchainVendorService {
         category: string;
         interventionName: string;
         transaction: TransactionAttributes;
-    }): Promise<TransactionInstance> {
+    }): Promise<Transaction> {
         const startTime = Date.now();
         const amountString = params.amount.toString();
         this.appLoggerService.log('VendorBlockchain.addBalance called', {
@@ -344,7 +337,7 @@ export class BlockchainVendorService {
             ...params.transaction,
             status: TransactionStatuses.unknown,
             blockchainHash: '0x0',
-        });
+        } as Partial<Transaction>);
 
         const authorizedSecret = this.blockchainConfigService.getContractAuthorizedSecret();
         if (!authorizedSecret) {
@@ -391,7 +384,7 @@ export class BlockchainVendorService {
                 transactionRecord.blockchainEvent = error.message;
                 await transactionRecord.save();
                 this.transactionFailureLoggerService.logTransactionFailedOnGasEstimate(transactionRecord.type);
-                return transactionRecord as TransactionInstance;
+                return transactionRecord as Transaction;
             }
             throw error;
         }
@@ -444,7 +437,7 @@ export class BlockchainVendorService {
             duration,
         });
 
-        return transactionRecord as TransactionInstance;
+        return transactionRecord as Transaction;
     }
 
     private async resolveTokenAddress(params: {
