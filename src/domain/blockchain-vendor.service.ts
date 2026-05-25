@@ -13,7 +13,7 @@ import { BlockchainConfigService } from '../infra/blockchain-config.service';
 import { CommonService } from '../infra/common.service';
 import { UserAccountService } from '../infra/user-account.service';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
-import { VendorAttributes, Vendor } from '../../../models/vendor.entity';
+import { Vendor } from '../../../models/vendor.entity';
 import {
     TransactionAttributes,
     TransactionInstance,
@@ -88,7 +88,7 @@ export class BlockchainVendorService {
         return proxyAddress;
     }
 
-    async createAccount(attributes: VendorAttributes, transaction?: Transaction): Promise<Vendor> {
+    async createAccount(attributes: Partial<Vendor>, transaction?: Transaction): Promise<Vendor> {
         const startTime = Date.now();
         this.appLoggerService.debug('VendorBlockchain.createVendorAccount called');
         try {
