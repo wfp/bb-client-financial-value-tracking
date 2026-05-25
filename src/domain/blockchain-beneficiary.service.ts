@@ -20,7 +20,7 @@ import {
 } from '../../../models/transaction.entity';
 import { Beneficiary } from '../../../models/beneficiary.entity';
 import { Vendor } from '../../../models/vendor.entity';
-import { StatusTransitions } from '../../../models/statusTransition';
+import { StatusTransitions } from '../../../models/status-transition';
 import { BlockchainConfigService } from '../infra/blockchain-config.service';
 import { CommonService } from '../infra/common.service';
 import { UserAccountService } from '../infra/user-account.service';

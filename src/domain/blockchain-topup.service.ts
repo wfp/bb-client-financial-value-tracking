@@ -11,7 +11,7 @@ import { BlockchainConfigService } from '../infra/blockchain-config.service';
 import { CommonService } from '../infra/common.service';
 import { AppConfigService } from '../../app-config/app-config.service';
 import { BigNumber } from '../../../utils/bigNumber';
-import { StatusTransitions } from '../../../models/statusTransition';
+import { StatusTransitions } from '../../../models/status-transition';
 import { TokensSelectionException } from '../exception/tokens-selection.exception';
 import { BlockchainAuthorizedSecretMissingException } from '../exception/blockchain-authorized-secret-missing.exception';
 import { GasEstimationException } from '../exception/gas-estimation.exception';
