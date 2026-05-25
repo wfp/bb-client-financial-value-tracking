@@ -6,7 +6,7 @@ import retry from 'async-retry';
 import { RECEIPT_FETCH_RETRIES, DB_QUERY_TIMEOUT, BLOCKCHAIN_FALLBACK_EVERY_NTH_ATTEMPT } from '../blockchain.const';
 import { AppLoggerService } from '../../app-logger/app-logger.service';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
-import { DatabaseTransactionReceipt } from '../../../models/transactionReceipt.entity';
+import { DatabaseTransactionReceipt } from '../../../models/transaction-receipt.entity';
 import { BlockchainConfigService } from './blockchain-config.service';
 import { ClientService } from './client.service';
 import { NonceService } from './nonce.service';

@@ -19,7 +19,7 @@ import {
     FailedBeneficiaryReauthorization,
     FailedBeneficiaryReauthorizationStatus,
 } from '../../../models/failed-beneficiary-reauthorization.entity';
-import { DatabaseTransactionReceipt } from '../../../models/transactionReceipt.entity';
+import { DatabaseTransactionReceipt } from '../../../models/transaction-receipt.entity';
 
 @Injectable()
 export class UserAccountService {
