@@ -2,7 +2,7 @@ import type { Address, Hex } from 'viem';
 
 import { BigNumber } from '../../utils/bigNumber';
 import { PredefinedCurrency } from '../../customMath';
-import { TransactionAttributes, TransactionInstance } from '../../models/transaction';
+import { TransactionAttributes, Transaction } from '../../models/transaction.entity';
 
 // ============================================================================
 // Configuration Types
@@ -126,7 +126,7 @@ export interface TopUpParams {
 }
 
 export interface TopUpBatchResponse {
-    blockchainTransaction: TransactionInstance;
+    blockchainTransaction: Transaction;
     clusterId: Hex;
 }
 

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Address, Hash } from 'viem';
 import { keccak256, toHex } from 'viem';
 import { InjectModel } from '@nestjs/sequelize';
-import type { Transaction } from 'sequelize';
+import type { Transaction as SequelizeTransaction } from 'sequelize';
 
 import Crypto from '../../../crypto';
 import { AppLoggerService } from '../../app-logger/app-logger.service';
@@ -10,20 +10,17 @@ import { WalletService } from '../infra/wallet.service';
 import { TokenService } from '../infra/token.service';
 import { BigNumber } from '../../../utils/bigNumber';
 import { InjectLogger } from '../../app-logger/app-logger.decorator';
-import { BeneficiaryAttributes, BeneficiaryInstance } from '../../../models/beneficiary';
-import { InjectClassicModel } from '../../app-config/database.providers';
-import { classicModelsAliases } from '../../../models';
+import { BeneficiaryAttributes, BeneficiaryInstance } from '../../../models/types/beneficiary.types';
 import {
     AmountTokenType,
     AmountTokenTypes,
     TransactionAttributes,
-    TransactionInstance,
-    TransactionModel,
+    Transaction,
     TransactionStatuses,
-} from '../../../models/transaction';
+} from '../../../models/transaction.entity';
 import { Beneficiary } from '../../../models/beneficiary.entity';
-import { VendorModel } from '../../../models/vendor';
-import { StatusTransitions } from '../../../models/statusTransition';
+import { Vendor } from '../../../models/vendor.entity';
+import { StatusTransitions } from '../../../models/types/status-transition';
 import { BlockchainConfigService } from '../infra/blockchain-config.service';
 import { CommonService } from '../infra/common.service';
 import { UserAccountService } from '../infra/user-account.service';
@@ -74,10 +71,10 @@ export class BlockchainBeneficiaryService {
         private readonly receiptService: ReceiptService,
         private readonly userAccountService: UserAccountService,
         private readonly proxyWalletAbiService: ProxyWalletAbiService,
-        @InjectClassicModel(classicModelsAliases.Transaction)
-        private readonly transactionRepository: TransactionModel,
-        @InjectClassicModel(classicModelsAliases.Vendor)
-        private readonly vendorRepository: VendorModel,
+        @InjectModel(Transaction)
+        private readonly transactionRepository: typeof Transaction,
+        @InjectModel(Vendor)
+        private readonly vendorRepository: typeof Vendor,
         @InjectModel(Beneficiary)
         private readonly beneficiaryRepository: typeof Beneficiary,
         private readonly transactionFailureLoggerService: TransactionFailureLoggerService,
@@ -132,7 +129,7 @@ export class BlockchainBeneficiaryService {
         return result;
     }
 
-    async createAccount(attributes: BeneficiaryAttributes, transaction?: Transaction): Promise<any> {
+    async createAccount(attributes: BeneficiaryAttributes, transaction?: SequelizeTransaction): Promise<any> {
         const startTime = Date.now();
         this.appLoggerService.debug('BeneficiaryBlockchain.createVendorAccount called');
         try {
@@ -260,7 +257,7 @@ export class BlockchainBeneficiaryService {
     async spend(
         createTransactionParam: TransactionAttributes,
         tokens: { address: Address; balance: BigNumber }[] = []
-    ): Promise<TransactionInstance> {
+    ): Promise<Transaction> {
         const startTime = Date.now();
         const tokensCount = tokens.length;
         this.appLoggerService.log('BeneficiaryBlockchain.spend called', {
@@ -299,7 +296,7 @@ export class BlockchainBeneficiaryService {
             ...createTransactionParam,
             status: TransactionStatuses.unknown,
             blockchainHash: '0x0',
-        });
+        } as Partial<Transaction>);
         await transaction.reload();
 
         const crypto = new Crypto(this.blockchainConfigService.getCryptoKey());
@@ -482,12 +479,12 @@ export class BlockchainBeneficiaryService {
         return balances;
     }
 
-    private generateTxId(transaction: TransactionInstance, amount: BigNumber): `0x${string}` {
+    private generateTxId(transaction: Transaction, amount: BigNumber): `0x${string}` {
         const createdAtRaw =
             (typeof transaction.get === 'function'
                 ? (transaction.get('created_at') as Date | string | undefined)
                 : undefined) ??
-            transaction.created_at ??
+            transaction.createdAt ??
             new Date();
         const createdAtIso =
             createdAtRaw instanceof Date ? createdAtRaw.toISOString() : new Date(createdAtRaw).toISOString();

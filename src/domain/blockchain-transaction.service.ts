@@ -7,16 +7,13 @@ import { InjectLogger } from '../../app-logger/app-logger.decorator';
 import { BigNumber } from '../../../utils/bigNumber';
 import {
     TransactionAttributes,
-    TransactionInstance,
-    TransactionModel,
+    Transaction,
     TransactionStatuses,
     AmountTokenTypes,
     TransactionStatus,
-} from '../../../models/transaction';
-import { InjectClassicModel } from '../../app-config/database.providers';
-import { classicModelsAliases } from '../../../models';
+} from '../../../models/transaction.entity';
 import { Beneficiary } from '../../../models/beneficiary.entity';
-import { VendorModel } from '../../../models/vendor';
+import { Vendor } from '../../../models/vendor.entity';
 import { TransactionTokens } from '../../../models/transaction-tokens.entity';
 import { TokenService } from '../infra/token.service';
 import { OrganizationAbiService } from '../abi/organization-abi.service';
@@ -53,10 +50,10 @@ export class BlockchainTransactionService {
         private readonly organizationAbiService: OrganizationAbiService,
         private readonly usedNonceService: UsedNonceService,
         private readonly blockchainCommonService: CommonService,
-        @InjectClassicModel(classicModelsAliases.Transaction)
-        private readonly transactionRepository: TransactionModel,
-        @InjectClassicModel(classicModelsAliases.Vendor)
-        private readonly vendorRepository: VendorModel,
+        @InjectModel(Transaction)
+        private readonly transactionRepository: typeof Transaction,
+        @InjectModel(Vendor)
+        private readonly vendorRepository: typeof Vendor,
         @InjectModel(Beneficiary)
         private readonly beneficiaryRepository: typeof Beneficiary,
         @InjectModel(TransactionTokens)
@@ -80,7 +77,7 @@ export class BlockchainTransactionService {
         vendorProxyAddress: Address,
         beneficiaryProxyAddress: Address,
         createTransaction: TransactionAttributes
-    ): Promise<TransactionInstance | null> {
+    ): Promise<Transaction | null> {
         if (vendorProxyAddress.toLowerCase() === beneficiaryProxyAddress.toLowerCase()) {
             const { transaction } = await this.createPendingTransaction(createTransaction);
             transaction.status = TransactionStatuses.failed;
@@ -92,7 +89,7 @@ export class BlockchainTransactionService {
     }
 
     private async processTransactionReceipt(
-        transaction: TransactionInstance,
+        transaction: Transaction,
         hash: Hash,
         requestedStatus: TransactionStatus | undefined,
         eventName: string
@@ -150,7 +147,7 @@ export class BlockchainTransactionService {
     }
 
     private async createPendingTransaction(createTransaction: TransactionAttributes): Promise<{
-        transaction: TransactionInstance;
+        transaction: Transaction;
         requestedStatus: TransactionStatus | undefined;
     }> {
         const requestedStatus = createTransaction.status;
@@ -158,12 +155,12 @@ export class BlockchainTransactionService {
             ...createTransaction,
             status: TransactionStatuses.unknown,
             blockchainHash: '0x0',
-        });
+        } as Partial<Transaction>);
         return { transaction, requestedStatus };
     }
 
     private async finalizeTransaction(
-        transaction: TransactionInstance,
+        transaction: Transaction,
         hash: Hash,
         requestedStatus: TransactionStatus | undefined,
         eventName: string
@@ -233,9 +230,9 @@ export class BlockchainTransactionService {
     }
 
     private async handleGasEstimationFailure(
-        transaction: TransactionInstance,
+        transaction: Transaction,
         error: GasEstimationException | NotEnoughFundsException
-    ): Promise<TransactionInstance> {
+    ): Promise<Transaction> {
         this.appLoggerService.warn('Gas estimation failed, marking transaction as failed', {
             transactionId: transaction.id,
             error: error.message,
@@ -247,7 +244,7 @@ export class BlockchainTransactionService {
         return transaction;
     }
 
-    async unload(createTransaction: TransactionAttributes): Promise<TransactionInstance> {
+    async unload(createTransaction: TransactionAttributes): Promise<Transaction> {
         const startTime = Date.now();
         this.appLoggerService.log('BlockchainTransaction.unload called', {
             senderId: createTransaction.senderId,
@@ -337,7 +334,7 @@ export class BlockchainTransactionService {
         return transaction;
     }
 
-    async reverse(createTransaction: TransactionAttributes): Promise<TransactionInstance> {
+    async reverse(createTransaction: TransactionAttributes): Promise<Transaction> {
         const startTime = Date.now();
         this.appLoggerService.log('BlockchainTransaction.reverse called', {
             senderId: createTransaction.senderId,
@@ -492,7 +489,7 @@ export class BlockchainTransactionService {
     async adjustUp(
         createTransaction: TransactionAttributes,
         tokens: { address: Address; balance: BigNumber }[] = []
-    ): Promise<TransactionInstance> {
+    ): Promise<Transaction> {
         const startTime = Date.now();
         this.appLoggerService.log('BlockchainTransaction.adjustUp called', {
             senderId: createTransaction.senderId,
