@@ -1,0 +1,24 @@
+{
+  "name": "@buildingblocks/blockchain-client",
+  "version": "0.0.1",
+  "description": "Library to interface with smart contracts deployed to Building Blocks",
+  "license": "AGPL-3.0-or-later",
+  "author": "World Food Programme",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "watch": "tsc -w",
+    "build": "todo",
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "clean": "git clean -xdf dist",
+    "clean:all": "git clean -xdf dist node_modules"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "typescript": "^7.0.2",
+    "viem": "*"
+  },
+  "peerDependencies": {
+    "viem": "^2.55.19"
+  }
+}
