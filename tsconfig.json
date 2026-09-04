@@ -1,13 +1,13 @@
 {
   "compilerOptions": {
     "target": "es2022",
-    "module": "nodenext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "ignoreDeprecations": "6.0",
     "lib": [ "ES2022", "DOM" ],
 
     "outDir": "./dist",
-    "rootDir": "./src",
-    "declaration": true,
-    "declarationMap": true,
+    "rootDir": ".",
     "sourceMap": true,
 
     "strict": true,
@@ -17,10 +17,19 @@
     "noImplicitAny": true,
     "noFallthroughCasesInSwitch": true,
 
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
     "skipLibCheck": true,
+
+    "paths": {
+      "@/*": [ "./src/*" ],
+      "@building-blocks/client-fvtt": [ "./src/index.ts" ] // to run examples
+    },
+    "types": [ "jest", "node" ]
   },
-  "include": [ "src/**/*" ],
-  "exclude": [ "node_modules", "dist", "**/*.spec.ts", "**/*.test.ts" ],
+  "include": [ "src/**/*.ts", "test/**/*.ts", "examples/**/*.ts" ],
+  "exclude": [ "node_modules", "dist" ],
 }

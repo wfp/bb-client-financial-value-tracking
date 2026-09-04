@@ -1,0 +1,160 @@
+import type { Block, GetLogsParameters, Log, TransactionReceipt } from "viem";
+import retry from "async-retry"
+
+import { ClientService, ConfigService, DefaultReceiptClient, ParityReceiptClient } from "@/chain";
+import { RetryOptions } from "@/types";
+
+import { WRITE_READ_OPERATIONS_RETRY_COUNT, WRITE_READ_OPERATIONS_RETRY_DELAY } from "@/constants";
+
+import { IReceiptClient } from "@/chain/client";
+import { Logger } from "@/logger";
+
+export interface NetworkConfig {
+  clientService: ClientService,
+  configService: ConfigService,
+  logger?: Logger,
+}
+
+export class Network {
+  private readonly receiptClient: IReceiptClient;
+  private readonly clientService: ClientService;
+  private readonly configService: ConfigService;
+  private readonly logger?: Logger;
+
+  constructor(config: NetworkConfig) {
+    this.clientService = config.clientService;
+    this.configService = config.configService;
+    this.logger = config.logger;
+
+    const method = this.configService.getBlockReceiptsMethod();
+    if (method === "eth") this.receiptClient = new DefaultReceiptClient(() => this.clientService.getPublicClient(), this.logger);
+    else this.receiptClient = new ParityReceiptClient(() => this.clientService.getPublicClient(), this.logger);
+  }
+
+  async getEventLogs(params: GetLogsParameters, retryOptions?: RetryOptions): Promise<Log[]> {
+    const eventName: string = (params as any).event.name
+    this.logger?.debug?.("api.network.getEventLogs::called", {
+      address: params.address, eventName,
+      fromBlock: params.fromBlock?.toString(), toBlock: params.toBlock?.toString(),
+    });
+    const startTime = Date.now();
+
+    try {
+      const result = await retry(async (_, attempt) => {
+        this.logger?.debug?.("api.network.getEventLogs::attempt", { attempt, address: params.address, event: params.event });
+        const publicClient = this.clientService.getPublicClient();
+        const result = await publicClient.getLogs(params);
+        return result;
+      },
+      {
+        retries: retryOptions?.retries ?? WRITE_READ_OPERATIONS_RETRY_COUNT,
+        minTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
+        maxTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
+        onRetry: (error, attempt) => {
+          this.logger?.warn?.("api.network.getEventLogs::retry", { attempt, address: params.address, event: params.event, error });
+        },
+      });
+
+      const duration = Date.now() - startTime;
+      this.logger?.debug?.("api.network.getEventLogs::completed", { address: params.address, eventName, logsCount: result?.length || 0, duration });
+
+      return result;
+    } catch (error) {
+      const duration = Date.now() - startTime;
+      this.logger?.error?.("api.network.getEventLogs::failed", { address: params.address, eventName, duration, error });
+      throw error;
+    }
+  }
+
+  async getLatestBlock(retryOptions?: RetryOptions): Promise<Block> {
+    this.logger?.debug?.("api.network.getLatestBlock::called");
+    const startTime = Date.now();
+    try {
+      const block = await retry(async (_, attempt) => {
+        this.logger?.debug?.("api.network.getLatestBlock::attempt", { attempt });
+        const publicClient = this.clientService.getPublicClient();
+        const block = await publicClient.getBlock({ blockTag: 'latest' });
+        return block;
+      },
+      {
+        retries: retryOptions?.retries ?? WRITE_READ_OPERATIONS_RETRY_COUNT,
+        minTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
+        maxTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
+        onRetry: (error, attempt) => this.logger?.warn?.("api.network.getLatestBlock::retry", { attempt, error })
+      });
+
+      const duration = Date.now() - startTime;
+      this.logger?.debug?.("api.network.getLatestBlock::completed", { blockNumber: block.number.toString(), duration });
+      return block
+
+    } catch (error) {
+      const duration = Date.now() - startTime;
+      this.logger?.error?.("api.network.getLatestBlock::failed", { duration, error });
+      throw error;
+    }
+  }
+
+  async getBlock(blockNumber: bigint, retryOptions?: RetryOptions): Promise<Block> {
+    this.logger?.debug?.("api.network.getBlock::called", { blockNumber });
+    const startTime = Date.now();
+    try {
+      const block = await retry(async (_, attempt) => {
+        this.logger?.debug?.("api.network.getBlock::attempt", { attempt, blockNumber });
+        const publicClient = this.clientService.getPublicClient();
+        const block = await publicClient.getBlock({ blockNumber });
+        return block;
+      },
+      {
+        retries: retryOptions?.retries ?? WRITE_READ_OPERATIONS_RETRY_COUNT,
+        minTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
+        maxTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
+        onRetry: (error, attempt) => this.logger?.warn?.("api.network.getBlock::retry", { attempt, blockNumber, error })
+      });
+
+      const duration = Date.now() - startTime;
+      this.logger?.debug?.("api.network.getBlock::completed", { blockNumber: block.number?.toString(), duration });
+      return block
+
+    } catch (error) {
+      const duration = Date.now() - startTime;
+      this.logger?.error?.("api.network.getBlock::failed", { blockNumber, duration, error });
+      throw error;
+    }
+  }
+
+  async getBlockReceipts(blockNumber: bigint, retryOptions?: RetryOptions): Promise<TransactionReceipt[]> {
+    this.logger?.debug?.("api.network.getBlockReceipts::called", { blockNumber });
+    const startTime = Date.now();
+
+    try {
+      const receipts = await retry(
+        async (_, attempt) => {
+          this.logger?.debug?.("api.network.getBlockReceipts::attempt", { attempt, blockNumber });
+          return await this.receiptClient.getBlockReceipts(blockNumber);
+        },
+        {
+          retries: retryOptions?.retries ?? WRITE_READ_OPERATIONS_RETRY_COUNT,
+          minTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
+          maxTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
+          onRetry: (error, attempt) => this.logger?.warn?.("api.network.getBlockReceipts::retry", { attempt, blockNumber, error })
+        },
+      );
+
+      const duration = Date.now() - startTime;
+      this.logger?.debug?.("api.network.getBlockReceipts::completed", { blockNumber, receiptsCount: receipts?.length || 0, duration });
+      return receipts;
+    } catch (error) {
+      const duration = Date.now() - startTime;
+      this.logger?.error?.("api.network.getBlockReceipts::failed", { blockNumber, duration, error });
+      throw error;
+    }
+  }
+
+  async getPeerCount(): Promise<number> {
+    this.logger?.debug?.("api.network.getPeerCount::called");
+    const client = this.clientService.getPublicClient();
+    const peerCount = Number(await client.request({ method: "net_peerCount" }));
+    this.logger?.debug?.("api.network.getPeerCount::completed", { peerCount });
+    return Number(peerCount);
+  }
+}
