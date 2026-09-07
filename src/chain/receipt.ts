@@ -34,7 +34,10 @@ export class ReceiptService {
 
   async getTransactionReceipt(hash: Hash, options?: RetryOptions): Promise<TransactionReceipt | null> {
     this.logger?.debug?.("service.receipt.getTransactionReceipt::called", { hash, interval: options?.interval, retries: options?.retries });
-    if (this.strategy) return this.strategy.getTransactionReceipt(hash);
+    if (this.strategy) {
+      this.logger?.log?.("service.receipt.getTransactionReceipt::fallback", { message: "Handing off getTransactionReceipt call to backend strategy", hash, interval: options?.interval, retries: options?.retries });
+      return this.strategy.getTransactionReceipt(hash);
+    }
 
     const fetchInterval = options?.interval ?? this.configService.getReceiptFetchInterval();
     const maxRetries = options?.retries ?? RECEIPT_FETCH_RETRIES;
