@@ -42,3 +42,14 @@ export interface BlockchainClientConfig {
     /** Whether to only retry on specific classified errors (default: false) */
     retryOnSpecificErrors?: boolean;
 }
+
+export interface RegistrarClientConfig extends Omit<BlockchainClientConfig,
+    | "organizationContractAddress"
+    | "walletFactoryContractAddress"
+    | "tokenFactoryContractAddress"
+> {
+    /** Address of the deployed SystemRegistrar contract */
+    registrarAddress: Address;
+    /** Organisation ENS label; ".org" is appended internally */
+    organizationName: string;
+}

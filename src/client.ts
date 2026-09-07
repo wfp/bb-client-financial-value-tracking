@@ -1,7 +1,11 @@
-import { BlockchainClientConfig } from "./config";
+import type { Address, Hash } from "viem";
+import { createPublicClient, getContract, http, isAddress, namehash, zeroAddress } from "viem";
+
+import { BlockchainClientConfig, RegistrarClientConfig } from "./config";
+import { RegistrarResolutionException } from "@/exception/registrar-resolution.exception";
 
 import { AbiWrapper } from "./abi/contract-wrapper";
-import { expiringTokenAbi, organizationAbi, proxyWalletAbi, tokenFactoryAbi, walletFactoryAbi } from "./abi/generated";
+import { expiringTokenAbi, organizationAbi, proxyWalletAbi, systemRegistrarAbi, tokenFactoryAbi, walletFactoryAbi } from "./abi/generated";
 
 import { ClientService, OperationService, NonceService, ReceiptService, ConfigService, type NonceStrategy, type ReceiptStrategy } from '@/chain';
 import { OrganizationService, WalletService, TokenService } from "@/contracts";
@@ -70,4 +74,49 @@ export function createBlockchainClient(config: BlockchainClientConfig, options: 
   const network = new Network({ clientService, configService, logger });
 
   return { tokens, transfers, accounts, org, query, network };
+}
+
+export async function createBlockchainClientFromRegistrar(config: RegistrarClientConfig, options: ClientOptions = {}): Promise<BlockchainClient> {
+  const logger = options.logger ?? consoleLogger;
+
+  const { registrarAddress, organizationName, ...rest } = config;
+
+  if (!isAddress(registrarAddress)) throw new RegistrarResolutionException("registrarAddress must be a 0x-prefixed 20-byte address");
+
+  const orgFqdn = `${organizationName}.org`;
+  const node = namehash(orgFqdn) as Hash;
+
+  logger.debug?.("client.resolveFromRegistrar::called", { registrarAddress, organizationName });
+
+  const registrar = getContract({
+    address: registrarAddress,
+    abi: systemRegistrarAbi,
+    client: createPublicClient({ transport: http(config.nodeUrl) }),
+  });
+
+  const tokenFactory = await resolveRegistrarAddress("token-factory.contracts", () => registrar.read.tokenFactory());
+  const walletFactory = await resolveRegistrarAddress("wallet-factory.contracts", () => registrar.read.walletFactory());
+  const organization = await resolveRegistrarAddress(orgFqdn, () => registrar.read.addr([node]));
+
+  logger.debug?.("client.resolveFromRegistrar::completed", { tokenFactory, walletFactory, organization });
+
+  const fullConfig: BlockchainClientConfig = {
+    ...rest,
+    organizationContractAddress: organization,
+    walletFactoryContractAddress: walletFactory,
+    tokenFactoryContractAddress: tokenFactory,
+  };
+
+  return createBlockchainClient(fullConfig, options);
+}
+
+async function resolveRegistrarAddress(name: string, read: () => Promise<Address>): Promise<Address> {
+  let address: Address;
+  try {
+    address = await read();
+  } catch (cause) {
+    throw new RegistrarResolutionException(name, { cause });
+  }
+  if (!address || address.toLowerCase() === zeroAddress) throw new RegistrarResolutionException(name);
+  return address;
 }

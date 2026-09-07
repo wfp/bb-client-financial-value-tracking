@@ -3,11 +3,11 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 // Client factory + shape
-export { createBlockchainClient } from './client';
+export { createBlockchainClient, createBlockchainClientFromRegistrar } from './client';
 export type { BlockchainClient, ClientOptions } from './client';
 
 // Configuration
-export type { BlockchainClientConfig, BlockchainClientType } from './config';
+export type { BlockchainClientConfig, BlockchainClientType, RegistrarClientConfig } from './config';
 
 // Public API namespace classes (types for consumers holding references)
 export { Tokens } from './api/tokens';

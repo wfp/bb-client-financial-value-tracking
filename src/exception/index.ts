@@ -8,6 +8,7 @@ export * from './max-retry-attempts-reached.exception';
 export * from './not-enough-funds.exception';
 export * from './proxy-wallet-event-not-found.exception';
 export * from './receipt-not-available.exception';
+export * from './registrar-resolution.exception';
 export * from './token-not-found.exception';
 export * from './tokens-selection.exception';
 export * from './transaction-failed.exception';

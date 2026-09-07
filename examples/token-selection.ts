@@ -11,7 +11,7 @@
 import 'dotenv/config';
 import { randomBytes } from "crypto";
 import type { Address, Hex } from 'viem';
-import { createBlockchainClient, BigNumber, TokensForTransfer, ExpirationTokenTypes, Logger } from '@building-blocks/client-fvtt';
+import { createBlockchainClientFromRegistrar, BigNumber, TokensForTransfer, ExpirationTokenTypes, type BlockchainClient, Logger } from '@building-blocks/client-fvtt';
 
 const CATEGORY = 'FOOD';
 const logger: Logger = {
@@ -21,19 +21,7 @@ const logger: Logger = {
   error: console.error,
 }
 
-const client = createBlockchainClient({
-  nodeUrl: process.env.RPC_URL!,
-  chainId: Number(process.env.CHAIN_ID!),
-  deployerAuthorizedSecret: process.env.DEPLOYER_AUTHORIZED_SECRET! as Hex,
-  organizationContractAddress: process.env.ORGANIZATION_CONTRACT_ADDRESS! as Address,
-  walletFactoryContractAddress: process.env.WALLET_FACTORY_CONTRACT_ADDRESS! as Address,
-  tokenFactoryContractAddress: process.env.TOKEN_FACTORY_CONTRACT_ADDRESS! as Address,
-  categoryToTokenId: { [CATEGORY]: 'FOOD-TOKEN-ID' },
-  cryptoKey: process.env.CRYPTO_KEY! || `0x${randomBytes(32).toString('hex')}`,
-  currency: { name: 'USD', fractionDigits: 2 },
-}, { logger });
-
-async function deployAndLoad(wallet: Address, amount: number): Promise<Address> {
+async function deployAndLoad(client: BlockchainClient, wallet: Address, amount: number): Promise<Address> {
   const now = new Date();
   const { address } = await client.tokens.deploy({
     category: CATEGORY,
@@ -50,11 +38,22 @@ async function main() {
     throw new Error('usage: token-selection.ts <beneficiaryWallet> <beneficiaryKey> <vendorWallet>');
   }
 
+  const client = await createBlockchainClientFromRegistrar({
+    nodeUrl: process.env.RPC_URL!,
+    chainId: Number(process.env.CHAIN_ID!),
+    deployerAuthorizedSecret: process.env.DEPLOYER_AUTHORIZED_SECRET! as Hex,
+    registrarAddress: process.env.REGISTRAR_ADDRESS! as Address,
+    organizationName: process.env.ORGANIZATION_NAME!,
+    categoryToTokenId: { [CATEGORY]: 'FOOD-TOKEN-ID' },
+    cryptoKey: process.env.CRYPTO_KEY! || `0x${randomBytes(32).toString('hex')}`,
+    currency: { name: 'USD', fractionDigits: 2 },
+  }, { logger });
+
   // Give the beneficiary two separate tokens so selection has a real choice.
   // Capture their addresses — the wallet may hold other FOOD tokens from prior
   // runs, and we want this example to select across exactly these two.
-  const tokenA = await deployAndLoad(beneficiary, 30);
-  const tokenB = await deployAndLoad(beneficiary, 40);
+  const tokenA = await deployAndLoad(client, beneficiary, 30);
+  const tokenB = await deployAndLoad(client, beneficiary, 40);
   const freshTokens = new Set<Address>([tokenA, tokenB]);
 
   // Read the individual active tokens the wallet holds, with balances, then
