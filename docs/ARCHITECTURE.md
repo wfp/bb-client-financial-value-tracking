@@ -1,519 +1,77 @@
-# Blockchain Module Architecture
+# Architecture
 
-## Overview
+This library is a client wrapper around the Building Blocks financial value transfer tracking smart contracts ([FVTT](https://github.com/wfp/bb-contracts-financial-value-tracking)).
 
-The blockchain module follows a **strict layered architecture** with unidirectional data flow. Each layer has a specific responsibility and communicates only with adjacent layers.
+Business rules for value transfer live in the FVTT contracts on-chain, defining how value moves through the system: issuance of tokenised assistance, transfer between wallets, adjustments, reversals, balance tracking, and permission management. Every organisation on the network uses the same contracts, and they are the only source of truth.
 
-## Layer Architecture
+This library provides a strongly-typed interface to those contracts. The organisation running the client determines which tokens, what amounts, and who to send to; the library encodes that, signs it, submits it to the correct contracts, and returns the result.
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                     APPLICATION LAYER                           │
-│  (backend, worker, tasks - uses Domain Services only)           │
-└──────────────────────────┬──────────────────────────────────────┘
-                           │
-                           ↓
-┌─────────────────────────────────────────────────────────────────┐
-│                     DOMAIN LAYER                                │
-│  Entry points for application - Public API                      │
-│  ┌──────────────────┐  ┌──────────────────┐                     │
-│  │ Beneficiary      │  │ Vendor           │                     │
-│  │ Service          │  │ Service          │                     │
-│  └──────────────────┘  └──────────────────┘                     │
-│  ┌──────────────────┐  ┌──────────────────┐                     │
-│  │ Topup            │  │ Transaction      │                     │
-│  │ Service          │  │ Service          │                     │
-│  └──────────────────┘  └──────────────────┘                     │
-│  ┌──────────────────┐  ┌──────────────────┐                     │
-│  │ Token            │  │ Block            │                     │
-│  │ Service          │  │ Service          │                     │
-│  └──────────────────┘  └──────────────────┘                     │
-│  ┌──────────────────┐                                           │
-│  │ Network          │                                           │
-│  │ Service          │                                           │
-│  └──────────────────┘                                           │
-└──────────────────────────┬──────────────────────────────────────┘
-                           │
-                           ↓
-┌─────────────────────────────────────────────────────────────────┐
-│                 INFRASTRUCTURE LAYER                            │
-│  Internal services - Business logic and utilities               │
-│  ┌──────────────────┐  ┌──────────────────┐                     │
-│  │ WalletService    │  │ TokenService     │                     │
-│  └──────────────────┘  └──────────────────┘                     │
-│  ┌──────────────────┐  ┌──────────────────┐                     │
-│  │ UserAccount      │  │ CommonService    │                     │
-│  │ Service          │  │                  │                     │
-│  └──────────────────┘  └──────────────────┘                     │
-│  ┌──────────────────┐  ┌──────────────────┐                     │
-│  │ NonceService ⚙️   │  │ ReceiptService⚙️  │  (Configurable)     │
-│  └──────────────────┘  └──────────────────┘                     │
-│  ┌──────────────────┐  ┌──────────────────┐                     │
-│  │ ClientService    │  │ OperationService │                     │
-│  └──────────────────┘  └──────────────────┘                     │
-└──────────────────────────┬──────────────────────────────────────┘
-                           │
-                           ↓
-┌─────────────────────────────────────────────────────────────────┐
-│                      ABI LAYER                                  │
-│  Smart contract interfaces - Blockchain interaction             │
-│  ┌──────────────────┐  ┌──────────────────┐                     │
-│  │ Organization     │  │ ExpiringToken    │                     │
-│  │ AbiService       │  │ AbiService       │                     │
-│  └──────────────────┘  └──────────────────┘                     │
-│  ┌──────────────────┐  ┌──────────────────┐                     │
-│  │ ProxyWallet      │  │ WalletFactory    │                     │
-│  │ AbiService       │  │ AbiService       │                     │
-│  └──────────────────┘  └──────────────────┘                     │
-│  ┌──────────────────┐  ┌──────────────────┐                     │
-│  │ TokenFactory     │  │ Parity           │                     │
-│  │ AbiService       │  │ AbiService       │                     │
-│  └──────────────────┘  └──────────────────┘                     │
-└──────────────────────────┬──────────────────────────────────────┘
-                           │
-                           ↓
-┌─────────────────────────────────────────────────────────────────┐
-│                   BLOCKCHAIN LAYER                              │
-│  Ethereum network with deployed smart contracts                 │
-└─────────────────────────────────────────────────────────────────┘
-```
+Contracts own the business rules; this library handles the interactions with them.
 
-## Data Flow Example: Top-up Operation
+## What the wrapper handles
 
-Let's trace a complete top-up operation through all layers:
+Constructing a client fixes three things for its lifetime: a signing key, an organisation contract, and a currency and category configuration. Together they are an identity on the network; every call through the client acts as that identity.
+
+One client is one organisation. Two organisations means two clients, each with its own key and contract; they share the chain, but their balances, roles, token catalogues, and nonces are separate. A single client cannot act as two organisations.
+
+> [!NOTE]
+> The library assumes the 1:1 org:client mapping but **DOES NOT** enforce it. Two clients that share a key but point at different contracts will compile, run, and then misbehave since there is nothing to coordinate them.
+
+However, a single organisation may still run many workers if required. See [multi-worker](./multi-worker.md) for more detail.
+
+Each client call encodes the contract interaction, manages the signing key, assigns the next nonce, submits the transaction, waits on the receipt, and converts between human amounts ("100 dollars") and the integer units a contract stores.
+
+## Layers
+
+The library is four stacked layers:
+
+- **Namespaces** (`tokens`, `transfers`, `accounts`, `org`, `query`, `network`) are the public API surface. They shape parameters and delegate.
+- **Operations** (`ValueOperations`, `AccountOperations`, `QueryOperations`) do the real work. They convert amounts, submit transactions, wait for and verify receipts, and sequence multi-step jobs. All state-changing calls wait for a confirmed receipt and return the operation hash and that receipt.
+- **Contract adapters** (`TokenService`, `WalletService`, `OrganizationService`) are one per contract. Each makes a single raw call in native types and returns a hash.
+- **Chain** (`ClientService`, `NonceService`, `ReceiptService`, `OperationService`, `ConfigService`) is transport. These create clients, assign nonces, poll receipts, handle retries, and read config.
+
+All layers are logged using the following convention:
 
 ```typescript
-// 1. APPLICATION LAYER
-// User code calls Domain Service
-const result = await topupService.topUp({
-    beneficiaryAddress: '0xBene...',
-    amount: new BigNumber(100),
-    category: 'food',
-    interventionName: 'program-2024',
-    ...
-});
+this.logger.<level>("layer.service.method::scope", { ...context });
 
-// ↓
-
-// 2. DOMAIN LAYER: BlockchainTopupService
-async topUp(params: TopUpParams) {
-    // Validates params
-    // Creates transaction record in DB
-    // Calls Infrastructure layer ↓
-
-    const tokenAddress = await this.resolveTokenAddress({
-        category: params.category,
-        interventionName: params.interventionName,
-        ...
-    });
-
-    // ↓ Calls TokenService (Infrastructure)
-    const hash = await this.tokenService.topUpBatch({
-        token: tokenAddress,
-        beneficiaries: addresses,
-        amounts
-    });
-
-    // ↓ Waits for receipt
-    const receipt = await this.receiptService.getTransactionReceipt(hash);
-
-    // Returns result to Application
-}
-
-// ↓
-
-// 3. INFRASTRUCTURE LAYER: TokenService
-async topUpBatch(params) {
-    // Business logic for batch top-up
-    // Calls ABI layer ↓
-
-    return await this.organizationAbiService.mint({
-        token: params.token,
-        beneficiaries: params.beneficiaries,
-        amounts: params.amounts,
-        byKey: authorizedSecret
-    });
-}
-
-// ↓
-
-// 4. ABI LAYER: OrganizationAbiService
-async mint(params) {
-    // Encodes smart contract call
-    // Calls OperationService (Infrastructure helper) ↓
-
-    return await this.blockchainOperationService.walletClientWriteContract(key, {
-        abi: organizationAbi,
-        address: this.getOrgAddress(),
-        functionName: 'mint',
-        args: [tokens, beneficiaries, amounts]
-    });
-}
-
-// ↓
-
-// 5. INFRASTRUCTURE HELPER: OperationService
-async walletClientWriteContract(privateKey, params) {
-    // Gets nonce from NonceService ↓
-    const nonce = await this.nonceService.getNextNonce(address);
-
-    // Executes blockchain call with retry logic
-    return walletClient.writeContract({
-        ...params,
-        nonce
-    });
-}
-
-// ↓
-
-// 6. BLOCKCHAIN LAYER
-// Transaction is sent to Ethereum network
-// Smart contract executes mint() function
-// Transaction is mined in a block
+// For example:
+this.logger.debug("api.network.getBlock::called", { blockNumber: 1234 });
+this.logger.log("service.nonce.getNextNonce::fallback", { message: "..." });
+this.logger.warn("api.network.getEventLogs::retry", { attempt: 10, address: "0x00", event });
+this.logger.error("ops.account.deployToken::failed", { category: "FOOD", address: "0x00", error, ... });
 ```
 
-## Module Structure
+### Types
 
-```
-shared/src/blockchain/
-├── blockchain.module.ts          # NestJS module definition
-├── blockchain.types.ts           # Type definitions
-├── blockchain.const.ts           # Constants and retry settings
-├── blockchain.roles.ts           # Blockchain role definitions
-├── generated-abi.ts              # Auto-generated ABI from contracts
-│
-├── domain/                       # 🔴 DOMAIN LAYER (Public API)
-│   ├── blockchain-beneficiary.service.ts
-│   ├── blockchain-vendor.service.ts
-│   ├── blockchain-topup.service.ts
-│   ├── blockchain-transaction.service.ts
-│   ├── blockchain-token.service.ts
-│   ├── blockchain-block.service.ts
-│   └── blockchain-network.service.ts
-│
-├── infra/                        # 🟡 INFRASTRUCTURE LAYER (Internal)
-│   ├── client.service.ts         # Blockchain clients (public, wallet, archive)
-│   ├── operation.service.ts      # Write/read operations with retry
-│   ├── nonce.service.ts          # ⚙️ Nonce management (configurable)
-│   ├── receipt.service.ts        # ⚙️ Receipt fetching (configurable)
-│   ├── wallet.service.ts         # Wallet operations
-│   ├── token.service.ts          # Token operations
-│   ├── user-account.service.ts   # Account creation
-│   ├── common.service.ts         # Utilities
-│   ├── used-nonce.service.ts     # Nonce tracking
-│   └── blockchain-config.service.ts  # Configuration access
-│
-├── abi/                          # 🟢 ABI LAYER (Smart Contracts)
-│   ├── organization-abi.service.ts
-│   ├── expiring-token-abi.service.ts
-│   ├── proxy-wallet-abi.service.ts
-│   ├── wallet-factory-abi.service.ts
-│   ├── token-factory-abi.service.ts
-│   └── parity-abi.service.ts
-│
-├── exception/                    # Custom exceptions (34 total)
-│   ├── array-length-mismatch.exception.ts
-│   ├── configuration-missing.exception.ts
-│   ├── ... (31 more)
-│   └── wfp-manager-required.exception.ts
-│
-├── tokens/                       # Token utility classes
-│   ├── token.types.ts
-│   ├── tokens-for-transfer.ts
-│   └── tokens-squasher.ts
-│
-└── docs/                         # Documentation
-    ├── README.md
-    ├── ARCHITECTURE.md           # This file
-    ├── DOMAIN-SERVICES.md
-    ├── INFRASTRUCTURE.md
-    ├── ABI-SERVICES.md
-    ├── EXCEPTIONS.md
-    ├── CONFIGURATION.md
-    └── TYPES-AND-CONSTANTS.md
-```
+Below the contract adapters, everything is native: integer amounts, raw addresses and hashes, numeric timestamps. Above operations, everything is human: `BigNumber` amounts, `Date` timestamps, domain shapes like `Balance` and `TokenContract`. Operations is the translation layer between the two in both directions.
 
-## Service Dependencies
+For example, `client.tokens.load(token, wallets, amounts)`, traced down and back, follows this path:
 
-### Domain Service Dependencies
+1. Namespace `tokens` passes the parameters down.
+2. `ValueOperations` reads the organisation and key from config, converts each `BigNumber` to the contract's integer units, and calls the adapter.
+3. `TokenService` makes the raw `load` call.
+4. `ClientService` handles the signing, nonce resolution, gas estimation, and retry logic.
+5. `TokenService` returns the hash.
+6. `ValueOperations` hands the hash to `ReceiptService`, which either waits for the receipt from the chain or defers to a supplied strategy, confirms success, and returns `{ hash, receipt }` to the consumer.
 
-Each Domain Service depends on Infrastructure and ABI services:
+One call with a `BigNumber` produces a mined, verified result. Conversion, nonce, waiting, and retrying are each handled on the layer that owns them.
 
-```
-BlockchainBeneficiaryService
-├─> WalletService (infra)
-├─> TokenService (infra)
-├─> UserAccountService (infra)
-├─> ReceiptService (infra)
-├─> CommonService (infra)
-└─> BlockchainTokenService (domain)
+### Extension points
 
-BlockchainVendorService
-├─> WalletService (infra)
-├─> TokenService (infra)
-├─> UserAccountService (infra)
-├─> OrganizationAbiService (abi)
-├─> ReceiptService (infra)
-└─> CommonService (infra)
+This library only handles contract interaction; it does not keep a database and it does not emit events. Where it needs external data, it exposes an extension point for the consumer to implement within their own systems. Today, two extension points are exposed for low-level operations:
 
-BlockchainTopupService
-├─> TokenService (infra)
-├─> ReceiptService (infra)
-├─> CommonService (infra)
-└─> AppConfigService
+`NonceService` assigns the next nonce for a signing key, and by default, reads the count directly from the chain with an in-process mutex. Any consumer running multiple workers may supply a `NonceStrategy` to manage this themselves; if supplied, any nonce decision is deferred to it.
 
-BlockchainTransactionService
-├─> TokenService (infra)
-├─> OrganizationAbiService (abi)
-├─> ReceiptService (infra)
-└─> CommonService (infra)
+`ReceiptService` resolves the receipt for a submitted transaction, and by default, polls the chain until the receipt appears or a retry limit is reached. A consumer may inject their own `ReceiptStrategy` to defer receipt handling onto their own services as needed.
 
-BlockchainTokenService
-├─> TokenService (infra)
-├─> OrganizationAbiService (abi)
-├─> ExpiringTokenAbiService (abi)
-├─> ReceiptService (infra)
-└─> CommonService (infra)
-```
+Both of these extensions follow the same pattern: the library asks for a value it cannot derive on its own, and the consumer must provide it. See [multi-worker](./multi-worker.md) for more detail.
 
-### Infrastructure Dependencies
+## Constructing a client
 
-```
-OperationService (core helper)
-├─> ClientService
-├─> NonceService
-└─> ParityAbiService (abi)
+A client is tied to a single organisation contract; to construct a client, the consumer can either:
 
-WalletService
-├─> WalletFactoryAbiService (abi)
-├─> ProxyWalletAbiService (abi)
-└─> TokenService
+1. Provide addresses for its own organisation contract, wallet-factory, and token-factory, then call `createBlockchainClient`;
+2. Provide the address for the system registrar contract and the organisation name, then call `await createBlockchainClientFromRegistrar` which resolves the relevant runtime addresses on startup.
 
-TokenService
-├─> OrganizationAbiService (abi)
-├─> TokenFactoryAbiService (abi)
-├─> ExpiringTokenAbiService (abi)
-└─> CommonService
-
-NonceService (configurable)
-├─> ClientService
-└─> BlockchainConfigService
-
-ReceiptService (configurable)
-├─> ClientService
-└─> BlockchainConfigService
-```
-
-## Configurable Components
-
-The module has **two configurable components** that adapt to different environments:
-
-### 1. NonceService (`blockchain.nonceResolver`)
-
-```
-┌─────────────────────────────────────────────────────────┐
-│             NonceService (Adapter Pattern)              │
-├─────────────────────────────────────────────────────────┤
-│  Mode: blockchain.nonceResolver config                  │
-│                                                         │
-│  ┌─────────────────────────────────────────────────┐    │
-│  │  'database' (PRODUCTION - default)              │    │
-│  │  ┌────────────────────────────────────────┐     │    │
-│  │  │ 1. Try get nonce from DB (serializable)│     │    │
-│  │  │ 2. If not exists, get from blockchain  │     │    │
-│  │  │ 3. Store in DB for future calls        │     │    │
-│  │  │ 4. Retry on conflict (max 100 times)   │     │    │
-│  │  └────────────────────────────────────────┘     │    │
-│  │  Use case: Production with multiple workers     │    │
-│  └─────────────────────────────────────────────────┘    │
-│                                                         │
-│  ┌─────────────────────────────────────────────────┐    │
-│  │  'blockchain' (TESTS)                           │    │
-│  │  ┌────────────────────────────────────────┐     │    │
-│  │  │ 1. Get nonce directly from blockchain  │     │    │
-│  │  │ 2. No database interaction             │     │    │
-│  │  └────────────────────────────────────────┘     │    │
-│  │  Use case: Tests without database               │    │
-│  └─────────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────────┘
-```
-
-### 2. ReceiptService (`blockchain.receiptFetcher`)
-
-```
-┌─────────────────────────────────────────────────────────┐
-│           ReceiptService (Adapter Pattern)              │
-├─────────────────────────────────────────────────────────┤
-│  Mode: blockchain.receiptFetcher config                 │
-│                                                         │
-│  ┌─────────────────────────────────────────────────┐    │
-│  │  'database' (PRODUCTION - default)              │    │
-│  │  ┌────────────────────────────────────────┐     │    │
-│  │  │ 1. Try get receipt from DB             │     │    │
-│  │  │ 2. Every 5th attempt: try blockchain   │     │    │
-│  │  │ 3. Retry up to 100 times (2.5s)        │     │    │
-│  │  │ 4. DB timeout: 10 seconds              │     │    │
-│  │  └────────────────────────────────────────┘     │    │
-│  │  Use case: Production with BlockchainObserver   │    │
-│  │  worker populating receipts                     │    │
-│  └─────────────────────────────────────────────────┘    │
-│                                                         │
-│  ┌─────────────────────────────────────────────────┐    │
-│  │  'blockchain' (TESTS)                           │    │
-│  │  ┌────────────────────────────────────────┐     │    │
-│  │  │ 1. Get receipt from blockchain         │     │    │
-│  │  │ 2. Retry up to 100 times (2.5s)        │     │    │
-│  │  │ 3. No database interaction             │     │    │
-│  │  └────────────────────────────────────────┘     │    │
-│  │  Use case: Tests without BlockchainObserver     │    │
-│  └─────────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────────┘
-```
-
-## Transaction Flow with Nonce and Receipt
-
-Complete flow showing how nonce and receipt services work:
-
-```
-1. Application calls Domain Service
-   ↓
-2. Domain Service prepares transaction
-   ↓
-3. Infrastructure/ABI encode smart contract call
-   ↓
-4. OperationService.walletClientWriteContract()
-   ├─> NonceService.getNextNonce()
-   │   └─> (database mode: check DB → blockchain fallback)
-   │   └─> (blockchain mode: direct blockchain call)
-   │
-   ├─> Execute writeContract() with nonce
-   │   └─> Returns transaction hash
-   │
-   └─> Returns hash to Domain Service
-   ↓
-5. Domain Service calls ReceiptService.getTransactionReceipt(hash)
-   └─> (database mode: check DB → every 5th try blockchain)
-   └─> (blockchain mode: direct blockchain with retry)
-   └─> Returns receipt with status
-   ↓
-6. Domain Service updates transaction status
-   ↓
-7. Returns result to Application
-```
-
-## Retry Logic
-
-The module implements retry logic at multiple levels:
-
-### Write Operations (OperationService)
-- **Retries**: 40 attempts
-- **Delay**: 100ms between retries
-- **Purpose**: Handle temporary network issues
-- **Applicable to**: All blockchain write operations
-
-### Read Operations (OperationService)
-- **Retries**: 40 attempts
-- **Delay**: 100ms between retries
-- **Skip retry for**: Contract reverts, invalid params (non-retriable errors)
-- **Purpose**: Handle temporary network issues
-- **Applicable to**: All blockchain read operations
-
-### Receipt Fetching (ReceiptService)
-- **Retries**: 100 attempts
-- **Interval**: 2.5 seconds
-- **Purpose**: Wait for transaction to be mined
-- **Database mode**: Every 5th attempt tries blockchain directly
-- **Blockchain mode**: All attempts query blockchain
-
-### Nonce Generation (NonceService)
-- **Retries**: 100 attempts (database mode only)
-- **Purpose**: Handle concurrent nonce requests
-- **Retryable errors**: Unique constraint violations, serialization failures
-
-## Error Handling Strategy
-
-```
-┌─────────────────────────────────────────────────────────┐
-│              Error Propagation Flow                     │
-├─────────────────────────────────────────────────────────┤
-│                                                         │
-│  Blockchain/Network Error                               │
-│         │                                               │
-│         ↓                                               │
-│  ABI Service (may catch and retry)                      │
-│         │                                               │
-│         ↓                                               │
-│  Infrastructure Service (may catch and retry)           │
-│         │                                               │
-│         ↓                                               │
-│  Domain Service (catches, logs, wraps in custom)        │
-│         │                                               │
-│         ↓                                               │
-│  Application (handles specific exceptions)              │
-│                                                         │
-└─────────────────────────────────────────────────────────┘
-```
-
-**All errors thrown to application are custom exceptions** - never generic `Error` objects.
-
-See [EXCEPTIONS.md](./EXCEPTIONS.md) for complete list of 34 custom exceptions.
-
-## Design Patterns
-
-### 1. Layered Architecture
-- Clear separation of concerns
-- Unidirectional dependencies (down the stack)
-- Each layer has single responsibility
-
-### 2. Strategy Pattern
-- NonceService: database vs blockchain strategy
-- ReceiptService: database vs blockchain strategy
-- Selected based on configuration
-
-### 3. Adapter Pattern
-- ABI services adapt blockchain contracts to TypeScript
-- ClientService adapts viem library to module needs
-
-### 4. Repository Pattern
-- Database operations abstracted in services
-- Sequelize models wrapped in service methods
-
-### 5. Dependency Injection
-- NestJS DI for all services
-- Easy to test and mock
-
-## Performance Considerations
-
-### Nonce Management (Production)
-- **Database mode prevents nonce collisions** in multi-worker environments
-- Serializable isolation level ensures atomicity
-- 100 retry attempts handle high concurrency
-
-### Receipt Fetching (Production)
-- **Database-first approach** reduces blockchain load
-- BlockchainObserver worker pre-populates receipts
-- Every 5th attempt checks blockchain (fallback for missing receipts)
-- 10-second DB timeout prevents hangs
-
-### Parallel Operations
-- Multiple read operations can run in parallel
-- Token balance queries use concurrency control (25 concurrent)
-- Event log queries are batched when possible
-
-## Testing Modes
-
-For tests, use simplified modes:
-
-```typescript
-// .env.test
-ETHEREUM_NONCE_RESOLVER=blockchain
-ETHEREUM_RECEIPT_FETCHER=blockchain
-```
-
-This bypasses database operations and queries blockchain directly, simplifying test setup.
-
-## Next Steps
-
-- See [DOMAIN-SERVICES.md](./DOMAIN-SERVICES.md) for API documentation
-- See [CONFIGURATION.md](./CONFIGURATION.md) for detailed configuration options
-- See [EXCEPTIONS.md](./EXCEPTIONS.md) for error handling guide
+Both produce the same client. The full option set is in [configuration](./configuration.md).

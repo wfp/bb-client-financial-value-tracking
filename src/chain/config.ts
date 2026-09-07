@@ -84,8 +84,6 @@ export class BlockchainConfigService {
     return this.config.deployerAuthorizedSecret;
   }
 
-  // TODO: contract addresses will become optional once the SystemRegistrar
-  // wrapper can resolve them from a registrar; mandatory for now.
   getOrganizationContractAddress(): Address {
     return this.config.organizationContractAddress;
   }
