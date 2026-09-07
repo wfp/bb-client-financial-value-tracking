@@ -44,12 +44,12 @@ jest.mock('@/contracts', () => ({
 jest.mock('@/operations/value-operations', () => ({ ValueOperations: class {} }));
 jest.mock('@/operations/account-operations', () => ({ AccountOperations: class {} }));
 jest.mock('@/operations/query-operations', () => ({ QueryOperations: class {} }));
-jest.mock('@/api/tokens', () => ({ Tokens: class {} }));
-jest.mock('@/api/transfers', () => ({ Transfers: class {} }));
-jest.mock('@/api/accounts', () => ({ Accounts: class {} }));
-jest.mock('@/api/org', () => ({ Org: class {} }));
-jest.mock('@/api/query', () => ({ Query: class {} }));
-jest.mock('@/api/network', () => ({ Network: class {} }));
+jest.mock('@/api/tokens', () => ({ TokensApi: class {} }));
+jest.mock('@/api/transfers', () => ({ TransfersApi: class {} }));
+jest.mock('@/api/accounts', () => ({ AccountsApi: class {} }));
+jest.mock('@/api/org', () => ({ OrgApi: class {} }));
+jest.mock('@/api/query', () => ({ QueryApi: class {} }));
+jest.mock('@/api/network', () => ({ NetworkApi: class {} }));
 
 import { createBlockchainClientFromRegistrar } from '@/client';
 import { RegistrarResolutionException } from '@/exception/registrar-resolution.exception';

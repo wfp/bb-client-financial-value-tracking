@@ -17,7 +17,12 @@ export interface TransfersApiConfig {
   logger?: Logger;
 }
 
-export class Transfers {
+export interface Transfers {
+  spend(params: SpendParams): Promise<SpendResult>;
+  adjust(params: AdjustParams): Promise<OperationResult>;
+}
+
+export class TransfersApi implements Transfers {
   private readonly valueOperations: ValueOperations;
 
   constructor(config: TransfersApiConfig) {

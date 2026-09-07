@@ -15,7 +15,15 @@ export interface NetworkConfig {
   logger?: Logger,
 }
 
-export class Network {
+export interface Network {
+  getEventLogs(params: GetLogsParameters, retryOptions?: RetryOptions): Promise<Log[]>;
+  getLatestBlock(retryOptions?: RetryOptions): Promise<Block>;
+  getBlock(blockNumber: bigint, retryOptions?: RetryOptions): Promise<Block>;
+  getBlockReceipts(blockNumber: bigint, retryOptions?: RetryOptions): Promise<TransactionReceipt[]>;
+  getPeerCount(): Promise<number>;
+}
+
+export class NetworkApi implements Network {
   private readonly receiptClient: IReceiptClient;
   private readonly clientService: ClientService;
   private readonly configService: ConfigService;

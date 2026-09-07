@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────
-// @building-blocks/client-fvtt — public entry point
+// @building-blocks/client-fvtt - public entry point
 // ─────────────────────────────────────────────────────────────────────────
 
 // Client factory + shape
@@ -9,13 +9,13 @@ export type { BlockchainClient, ClientOptions } from './client';
 // Configuration
 export type { BlockchainClientConfig, BlockchainClientType, RegistrarClientConfig } from './config';
 
-// Public API namespace classes (types for consumers holding references)
-export { Tokens } from './api/tokens';
-export { Transfers } from './api/transfers';
-export { Accounts } from './api/accounts';
-export { Org } from './api/org';
-export { Query } from './api/query';
-export { Network } from './api/network';
+// Public API namespace types (consumers receive these via the client; not constructable directly)
+export type { Tokens } from './api/tokens';
+export type { Transfers } from './api/transfers';
+export type { Accounts } from './api/accounts';
+export type { Org } from './api/org';
+export type { Query } from './api/query';
+export type { Network } from './api/network';
 
 // Operation params / result shapes consumers pass in and receive back
 export type {

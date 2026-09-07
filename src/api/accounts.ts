@@ -18,7 +18,14 @@ export interface AccountsApiConfig {
   logger?: Logger;
 }
 
-export class Accounts {
+export interface Accounts {
+  createCredentials(): AccountCreationData;
+  provision(params: ProvisionWalletParams): Promise<ProvisionResult>;
+  authorize(params: AuthorizeWalletParams): Promise<AuthorizeResult>;
+  revoke(params: RevokeWalletParams): Promise<OperationResult>;
+}
+
+export class AccountsApi implements Accounts {
   private readonly accountOperations: AccountOperations;
 
   constructor(config: AccountsApiConfig) {

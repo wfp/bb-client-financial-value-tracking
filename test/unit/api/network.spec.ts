@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import type { Address, PublicClient } from 'viem';
 
-import { Network } from '@/api/network';
+import { NetworkApi, type Network } from '@/api/network';
 import { ClientService } from '@/chain/client';
 import { BlockchainConfigService } from '@/chain/config';
 
 // NOTE: relocated from operations.service.spec.ts when the chain-query methods
 // moved out of OperationService into the Network api class. Minimal adaptation
-// only — the api layer is due a fuller test pass later.
+// only - the api layer is due a fuller test pass later.
 
 describe('[unit] api/network', () => {
   let network: Network;
@@ -35,7 +35,7 @@ describe('[unit] api/network', () => {
       getBlockReceiptsMethod: jest.fn<() => 'eth' | 'parity'>().mockReturnValue('parity'),
     } as unknown as jest.Mocked<BlockchainConfigService>;
 
-    network = new Network({ clientService: mockedClientService, configService: mockedConfigService });
+    network = new NetworkApi({ clientService: mockedClientService, configService: mockedConfigService });
   });
 
   describe('getLatestBlock', () => {
@@ -118,7 +118,7 @@ describe('[unit] api/network', () => {
 
     it('[eth] selects the default receipt client when configured', () => {
       const ethConfig = { getBlockReceiptsMethod: jest.fn<() => 'eth' | 'parity'>().mockReturnValue('eth') } as unknown as jest.Mocked<BlockchainConfigService>;
-      const ethNetwork = new Network({ clientService: mockedClientService, configService: ethConfig });
+      const ethNetwork = new NetworkApi({ clientService: mockedClientService, configService: ethConfig });
       expect((ethNetwork as any)['receiptClient'].constructor.name).toBe('DefaultReceiptClient');
     });
   });

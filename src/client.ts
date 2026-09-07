@@ -14,12 +14,12 @@ import { ValueOperations } from "@/operations/value-operations";
 import { AccountOperations } from "@/operations/account-operations";
 import { QueryOperations } from "@/operations/query-operations";
 
-import { Tokens } from "@/api/tokens";
-import { Transfers } from "@/api/transfers";
-import { Accounts } from "@/api/accounts";
-import { Org } from "@/api/org";
-import { Query } from "@/api/query";
-import { Network } from "@/api/network";
+import { TokensApi, type Tokens } from "@/api/tokens";
+import { TransfersApi, type Transfers } from "@/api/transfers";
+import { AccountsApi, type Accounts } from "@/api/accounts";
+import { OrgApi, type Org } from "@/api/org";
+import { QueryApi, type Query } from "@/api/query";
+import { NetworkApi, type Network } from "@/api/network";
 
 import { type Logger, consoleLogger } from "./logger";
 
@@ -66,12 +66,12 @@ export function createBlockchainClient(config: BlockchainClientConfig, options: 
   const valueOperations = new ValueOperations({ configService, tokenService, walletService, receiptService, logger });
 
   // api (public namespaces)
-  const tokens = new Tokens({ valueOperations, accountOperations, logger });
-  const transfers = new Transfers({ valueOperations, logger });
-  const accounts = new Accounts({ accountOperations, logger });
-  const org = new Org({ organizationService, receiptService, configService, logger });
-  const query = new Query({ queryOperations, logger });
-  const network = new Network({ clientService, configService, logger });
+  const tokens = new TokensApi({ valueOperations, accountOperations, logger });
+  const transfers = new TransfersApi({ valueOperations, logger });
+  const accounts = new AccountsApi({ accountOperations, logger });
+  const org = new OrgApi({ organizationService, receiptService, configService, logger });
+  const query = new QueryApi({ queryOperations, logger });
+  const network = new NetworkApi({ clientService, configService, logger });
 
   return { tokens, transfers, accounts, org, query, network };
 }

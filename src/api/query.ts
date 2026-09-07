@@ -24,7 +24,20 @@ export interface QueryApiConfig {
   logger?: Logger;
 }
 
-export class Query {
+export interface Query {
+  balance(params: BalanceParams): Promise<Balance>;
+  balanceDetailed(params: BalanceDetailedParams): Promise<BalancePerTokenStatus>;
+  balanceForTokens(params: BalanceForTokensParams): Promise<BigNumber[]>;
+  tokens(params: TokensParams): Promise<TokenContract[]>;
+  tokenBalances(params: TokenBalancesParams): Promise<TokensPerCategoryWithBalance[]>;
+  tokenAccounting(params: TokenAccountingParams): Promise<TokenAccounting>;
+  isAuthorized(params: IsAuthorizedParams): Promise<boolean>;
+  isPaused(): Promise<boolean>;
+  userRole(params: UserRoleParams): Promise<Hex>;
+  isTransferAuthorized(params: IsTransferAuthorizedParams): Promise<boolean>;
+}
+
+export class QueryApi implements Query {
   private readonly queryOperations: QueryOperations;
 
   constructor(config: QueryApiConfig) {

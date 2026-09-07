@@ -21,7 +21,15 @@ export interface TokensApiConfig {
   logger?: Logger;
 }
 
-export class Tokens {
+export interface Tokens {
+  load(params: LoadParams): Promise<OperationResult>;
+  reclaim(params: UnloadParams): Promise<OperationResult>;
+  swap(params: SwapParams): Promise<OperationResult>;
+  deploy(params: DeployTokenParams): Promise<DeployTokenResult>;
+  updateValidity(params: UpdateValidityParams): Promise<OperationResult>;
+}
+
+export class TokensApi implements Tokens {
   private readonly valueOperations: ValueOperations;
   private readonly accountOperations: AccountOperations;
 

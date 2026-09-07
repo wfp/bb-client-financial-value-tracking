@@ -31,7 +31,14 @@ export interface TransferAuthorizationParams {
   toRole: BlockchainRoles;
 }
 
-export class Org {
+export interface Org {
+  authorizeTransfer(params: TransferAuthorizationParams): Promise<OperationResult>;
+  revokeTransfer(params: TransferAuthorizationParams): Promise<OperationResult>;
+  pause(): Promise<OperationResult>;
+  unpause(): Promise<OperationResult>;
+}
+
+export class OrgApi implements Org {
   private readonly organizationService: OrganizationService;
   private readonly receiptService: ReceiptService;
   private readonly configService: ConfigService;
