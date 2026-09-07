@@ -1,6 +1,6 @@
 {
   "name": "@building-blocks/client-fvtt",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Library to interface with smart contracts deployed to Building Blocks",
   "license": "AGPL-3.0-or-later",
   "author": "World Food Programme",
