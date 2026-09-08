@@ -9,8 +9,10 @@
   "scripts": {
     "watch": "tsc -w",
     "build": "tsup",
+    "typecheck": "tsc --noEmit",
     "test": "jest",
-    "test:coverage": "jest --coverage",
+    "test:coverage": "jest --coverage --coverageReporters=json-summary --coverageReporters=text",
+    "coverage:summary": "tsx scripts/coverage-summary.ts",
     "clean": "git clean -xdf dist",
     "clean:all": "git clean -xdf dist node_modules"
   },
@@ -31,8 +33,8 @@
     "@wagmi/cli": "^2.10.0",
     "jest": "^30.4.2",
     "ts-jest": "^29.4.12",
-    "tsc7": "npm:typescript@^7.0.2",
     "tsup": "^8.5.1",
+    "tsx": "^4.21.0",
     "typescript": "~6.0.0",
     "viem": "*"
   },
