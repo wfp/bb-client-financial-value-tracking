@@ -63,6 +63,7 @@ Chain-level reads, below the organisation. No signing.
 - `getBlock` returns a block by number.
 - `getTransaction` returns a transaction by hash. The consumer reads whatever fields they need from it (for example `nonce` for audit or reconciliation).
 - `getTransactionCount` returns the number of transactions an address has sent — its next nonce. A consumer with a custom `NonceStrategy` can use this to resolve a nonce on-chain, for example as a fallback when their store has no record for an address.
+- `getTransactionReceipt` returns the receipt for a transaction hash, polling the chain until it is mined or the retries are exhausted, and returns `null` if it never resolves. A consumer with a custom `ReceiptStrategy` can use this to resolve a receipt on-chain, for example as a fallback when their store has no record for a hash. It always reads from the chain, regardless of any configured strategy.
 - `getBlockReceipts` returns all transaction receipts in a block, using the configured receipt method.
 - `getEventLogs` returns event logs matching a filter.
 - `getPeerCount` returns the node's peer count.

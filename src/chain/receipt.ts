@@ -39,17 +39,21 @@ export class ReceiptService {
       return this.strategy.getTransactionReceipt(hash);
     }
 
+    return this.getReceiptFromChain(hash, options);
+  }
+
+  async getReceiptFromChain(hash: Hash, options?: RetryOptions): Promise<TransactionReceipt | null> {
     const fetchInterval = options?.interval ?? this.configService.getReceiptFetchInterval();
     const maxRetries = options?.retries ?? RECEIPT_FETCH_RETRIES;
 
     try {
       return await retry(async (_, attempt) => {
-        this.logger?.debug?.("service.receipt.getTransactionReceipt::attempt", { attempt, maxRetries });
+        this.logger?.debug?.("service.receipt.getReceiptFromChain::attempt", { attempt, maxRetries });
         const publicClient = this.clientService.getPublicClient();
         const receipt = await publicClient.getTransactionReceipt({ hash });
         if (!receipt) throw new ReceiptNotAvailableException(`Receipt not available after ${maxRetries} attempts`, hash);
 
-        this.logger?.debug?.("service.receipt.getTransactionReceipt::completed", { hash, attempt });
+        this.logger?.debug?.("service.receipt.getReceiptFromChain::completed", { hash, attempt });
         return receipt;
       },
       {
@@ -58,12 +62,12 @@ export class ReceiptService {
         minTimeout: fetchInterval,
         maxTimeout: fetchInterval,
         randomize: false,
-        onRetry: (error, attempt) => this.logger?.warn?.("service.receipt.getTransactionReceipt::retry", { attempt, hash, error })
+        onRetry: (error, attempt) => this.logger?.warn?.("service.receipt.getReceiptFromChain::retry", { attempt, hash, error })
       });
 
     }
     catch (error) {
-      this.logger?.warn?.("service.receipt.getTransactionReceipt::failed", { message: `Receipt not found after all retries for transaction "${hash}"`, error });
+      this.logger?.warn?.("service.receipt.getReceiptFromChain::failed", { message: `Receipt not found after all retries for transaction "${hash}"`, error });
       return null;
     }
   }

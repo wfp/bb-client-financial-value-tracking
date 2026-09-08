@@ -4,6 +4,7 @@ import type { Address, PublicClient } from 'viem';
 import { NetworkApi, type Network } from '@/api/network';
 import { ClientService } from '@/chain/client';
 import { BlockchainConfigService } from '@/chain/config';
+import { ReceiptService } from '@/chain/receipt';
 
 // NOTE: relocated from operations.service.spec.ts when the chain-query methods
 // moved out of OperationService into the Network api class. Minimal adaptation
@@ -14,6 +15,7 @@ describe('[unit] api/network', () => {
   let mockedPublicClient: jest.Mocked<PublicClient>;
   let mockedClientService: jest.Mocked<ClientService>;
   let mockedConfigService: jest.Mocked<BlockchainConfigService>;
+  let mockedReceiptService: jest.Mocked<ReceiptService>;
 
   const MOCK_CONTRACT_ADDRESS: Address = '0x1111111122222222222' as Address;
 
@@ -37,7 +39,11 @@ describe('[unit] api/network', () => {
       getBlockReceiptsMethod: jest.fn<() => 'eth' | 'parity'>().mockReturnValue('parity'),
     } as unknown as jest.Mocked<BlockchainConfigService>;
 
-    network = new NetworkApi({ clientService: mockedClientService, configService: mockedConfigService });
+    mockedReceiptService = {
+      getReceiptFromChain: jest.fn<any>(),
+    } as unknown as jest.Mocked<ReceiptService>;
+
+    network = new NetworkApi({ clientService: mockedClientService, configService: mockedConfigService, receiptService: mockedReceiptService });
   });
 
   describe('getLatestBlock', () => {
@@ -136,6 +142,30 @@ describe('[unit] api/network', () => {
     });
   });
 
+  describe('getTransactionReceipt', () => {
+    const MOCK_HASH = '0xabcdef1234567890' as any;
+    const mockReceipt = { transactionHash: MOCK_HASH, status: 'success', blockNumber: 12345n };
+
+    it('resolves the receipt from the chain, bypassing any strategy', async () => {
+      mockedReceiptService.getReceiptFromChain.mockResolvedValue(mockReceipt as any);
+      const result = await network.getTransactionReceipt(MOCK_HASH);
+      expect(result).toStrictEqual(mockReceipt);
+      expect(mockedReceiptService.getReceiptFromChain).toHaveBeenCalledWith(MOCK_HASH, undefined);
+    });
+
+    it('passes retry options through', async () => {
+      mockedReceiptService.getReceiptFromChain.mockResolvedValue(mockReceipt as any);
+      await network.getTransactionReceipt(MOCK_HASH, { interval: 10, retries: 5 });
+      expect(mockedReceiptService.getReceiptFromChain).toHaveBeenCalledWith(MOCK_HASH, { interval: 10, retries: 5 });
+    });
+
+    it('returns null when the receipt is not resolved', async () => {
+      mockedReceiptService.getReceiptFromChain.mockResolvedValue(null);
+      const result = await network.getTransactionReceipt(MOCK_HASH);
+      expect(result).toBeNull();
+    });
+  });
+
   describe('getBlockReceipts', () => {
     const mockReceipts = [
       { transactionHash: '0xtx1', status: 'success' },
@@ -167,7 +197,7 @@ describe('[unit] api/network', () => {
 
     it('[eth] selects the default receipt client when configured', () => {
       const ethConfig = { getBlockReceiptsMethod: jest.fn<() => 'eth' | 'parity'>().mockReturnValue('eth') } as unknown as jest.Mocked<BlockchainConfigService>;
-      const ethNetwork = new NetworkApi({ clientService: mockedClientService, configService: ethConfig });
+      const ethNetwork = new NetworkApi({ clientService: mockedClientService, configService: ethConfig, receiptService: mockedReceiptService });
       expect((ethNetwork as any)['receiptClient'].constructor.name).toBe('DefaultReceiptClient');
     });
   });

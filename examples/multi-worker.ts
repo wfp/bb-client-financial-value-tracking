@@ -22,10 +22,9 @@ import 'dotenv/config';
 import { randomBytes } from "crypto";
 import { Mutex } from "async-mutex";
 
-import { createPublicClient, http } from "viem";
 import type { Address, Hash, Hex, TransactionReceipt } from 'viem';
 
-import { createBlockchainClientFromRegistrar, BigNumber, type NonceStrategy, type ReceiptStrategy, type Logger } from '@building-blocks/client-fvtt';
+import { createBlockchainClientFromRegistrar, BigNumber, type BlockchainClient, type NonceStrategy, type ReceiptStrategy, type Logger } from '@building-blocks/client-fvtt';
 
 const CATEGORY = 'FOOD';
 const logger: Logger = {
@@ -97,17 +96,18 @@ async function main() {
   }
   const concurrency = Number(concurrencyArg ?? 4);
 
-  const publicClient = createPublicClient({ transport: http(process.env.RPC_URL!) });
+  let client: BlockchainClient;
+
   // simulates an external nonce manager such as a database
   const nonceStrategy = new InMemoryNonceCoordinator(
-    async (address) => Number(await publicClient.getTransactionCount({ address })),
+    async (address) => client.network.getTransactionCount(address),
   );
   // simulates an external receipt resolver
   const receiptStrategy = new InMemoryReceiptCache(
-    async (hash) => publicClient.waitForTransactionReceipt({ hash }).catch(() => null),
+    async (hash) => client.network.getTransactionReceipt(hash),
   );
 
-  const client = await createBlockchainClientFromRegistrar({
+  client = await createBlockchainClientFromRegistrar({
     nodeUrl: process.env.RPC_URL!,
     chainId: Number(process.env.CHAIN_ID!),
     deployerAuthorizedSecret: process.env.DEPLOYER_AUTHORIZED_SECRET! as Hex,

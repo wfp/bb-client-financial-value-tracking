@@ -1,7 +1,7 @@
 import type { Address, Block, GetLogsParameters, Hash, Log, Transaction, TransactionReceipt } from "viem";
 import retry from "async-retry"
 
-import { ClientService, ConfigService, DefaultReceiptClient, ParityReceiptClient } from "@/chain";
+import { ClientService, ConfigService, DefaultReceiptClient, ParityReceiptClient, ReceiptService } from "@/chain";
 import { RetryOptions } from "@/types";
 
 import { WRITE_READ_OPERATIONS_RETRY_COUNT, WRITE_READ_OPERATIONS_RETRY_DELAY } from "@/constants";
@@ -12,6 +12,7 @@ import { Logger } from "@/logger";
 export interface NetworkConfig {
   clientService: ClientService,
   configService: ConfigService,
+  receiptService: ReceiptService,
   logger?: Logger,
 }
 
@@ -21,6 +22,7 @@ export interface Network {
   getBlock(blockNumber: bigint, retryOptions?: RetryOptions): Promise<Block>;
   getTransaction(hash: Hash, retryOptions?: RetryOptions): Promise<Transaction>;
   getTransactionCount(address: Address, retryOptions?: RetryOptions): Promise<number>;
+  getTransactionReceipt(hash: Hash, retryOptions?: RetryOptions): Promise<TransactionReceipt | null>;
   getBlockReceipts(blockNumber: bigint, retryOptions?: RetryOptions): Promise<TransactionReceipt[]>;
   getPeerCount(): Promise<number>;
 }
@@ -29,11 +31,13 @@ export class NetworkApi implements Network {
   private readonly receiptClient: IReceiptClient;
   private readonly clientService: ClientService;
   private readonly configService: ConfigService;
+  private readonly receiptService: ReceiptService;
   private readonly logger?: Logger;
 
   constructor(config: NetworkConfig) {
     this.clientService = config.clientService;
     this.configService = config.configService;
+    this.receiptService = config.receiptService;
     this.logger = config.logger;
 
     const method = this.configService.getBlockReceiptsMethod();
@@ -186,6 +190,15 @@ export class NetworkApi implements Network {
       this.logger?.error?.("api.network.getTransactionCount::failed", { address, duration, error });
       throw error;
     }
+  }
+
+  async getTransactionReceipt(hash: Hash, retryOptions?: RetryOptions): Promise<TransactionReceipt | null> {
+    this.logger?.debug?.("api.network.getTransactionReceipt::called", { hash });
+    const startTime = Date.now();
+    const receipt = await this.receiptService.getReceiptFromChain(hash, retryOptions);
+    const duration = Date.now() - startTime;
+    this.logger?.debug?.("api.network.getTransactionReceipt::completed", { hash, found: receipt !== null, duration });
+    return receipt;
   }
 
   async getBlockReceipts(blockNumber: bigint, retryOptions?: RetryOptions): Promise<TransactionReceipt[]> {

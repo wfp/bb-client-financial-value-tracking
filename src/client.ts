@@ -71,7 +71,7 @@ export function createBlockchainClient(config: BlockchainClientConfig, options: 
   const accounts = new AccountsApi({ accountOperations, logger });
   const org = new OrgApi({ organizationService, receiptService, configService, logger });
   const query = new QueryApi({ queryOperations, logger });
-  const network = new NetworkApi({ clientService, configService, logger });
+  const network = new NetworkApi({ clientService, configService, receiptService, logger });
 
   return { tokens, transfers, accounts, org, query, network };
 }
