@@ -1,4 +1,4 @@
-import type { Block, GetLogsParameters, Log, TransactionReceipt } from "viem";
+import type { Address, Block, GetLogsParameters, Hash, Log, Transaction, TransactionReceipt } from "viem";
 import retry from "async-retry"
 
 import { ClientService, ConfigService, DefaultReceiptClient, ParityReceiptClient } from "@/chain";
@@ -19,6 +19,8 @@ export interface Network {
   getEventLogs(params: GetLogsParameters, retryOptions?: RetryOptions): Promise<Log[]>;
   getLatestBlock(retryOptions?: RetryOptions): Promise<Block>;
   getBlock(blockNumber: bigint, retryOptions?: RetryOptions): Promise<Block>;
+  getTransaction(hash: Hash, retryOptions?: RetryOptions): Promise<Transaction>;
+  getTransactionCount(address: Address, retryOptions?: RetryOptions): Promise<number>;
   getBlockReceipts(blockNumber: bigint, retryOptions?: RetryOptions): Promise<TransactionReceipt[]>;
   getPeerCount(): Promise<number>;
 }
@@ -126,6 +128,62 @@ export class NetworkApi implements Network {
     } catch (error) {
       const duration = Date.now() - startTime;
       this.logger?.error?.("api.network.getBlock::failed", { blockNumber, duration, error });
+      throw error;
+    }
+  }
+
+  async getTransaction(hash: Hash, retryOptions?: RetryOptions): Promise<Transaction> {
+    this.logger?.debug?.("api.network.getTransaction::called", { hash });
+    const startTime = Date.now();
+    try {
+      const transaction = await retry(async (_, attempt) => {
+        this.logger?.debug?.("api.network.getTransaction::attempt", { attempt, hash });
+        const publicClient = this.clientService.getPublicClient();
+        const transaction = await publicClient.getTransaction({ hash });
+        return transaction;
+      },
+      {
+        retries: retryOptions?.retries ?? WRITE_READ_OPERATIONS_RETRY_COUNT,
+        minTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
+        maxTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
+        onRetry: (error, attempt) => this.logger?.warn?.("api.network.getTransaction::retry", { attempt, hash, error })
+      });
+
+      const duration = Date.now() - startTime;
+      this.logger?.debug?.("api.network.getTransaction::completed", { hash, nonce: transaction.nonce, duration });
+      return transaction;
+
+    } catch (error) {
+      const duration = Date.now() - startTime;
+      this.logger?.error?.("api.network.getTransaction::failed", { hash, duration, error });
+      throw error;
+    }
+  }
+
+  async getTransactionCount(address: Address, retryOptions?: RetryOptions): Promise<number> {
+    this.logger?.debug?.("api.network.getTransactionCount::called", { address });
+    const startTime = Date.now();
+    try {
+      const count = await retry(async (_, attempt) => {
+        this.logger?.debug?.("api.network.getTransactionCount::attempt", { attempt, address });
+        const publicClient = this.clientService.getPublicClient();
+        const count = await publicClient.getTransactionCount({ address });
+        return count;
+      },
+      {
+        retries: retryOptions?.retries ?? WRITE_READ_OPERATIONS_RETRY_COUNT,
+        minTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
+        maxTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
+        onRetry: (error, attempt) => this.logger?.warn?.("api.network.getTransactionCount::retry", { attempt, address, error })
+      });
+
+      const duration = Date.now() - startTime;
+      this.logger?.debug?.("api.network.getTransactionCount::completed", { address, count, duration });
+      return count;
+
+    } catch (error) {
+      const duration = Date.now() - startTime;
+      this.logger?.error?.("api.network.getTransactionCount::failed", { address, duration, error });
       throw error;
     }
   }

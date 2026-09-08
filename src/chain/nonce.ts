@@ -1,11 +1,8 @@
-import type { Address, Hash } from "viem";
+import type { Address } from "viem";
 import { Mutex } from "async-mutex";
-import retry from "async-retry";
 
 import { ClientService } from "./client";
 import type { Logger } from "../logger";
-import { WRITE_READ_OPERATIONS_RETRY_COUNT, WRITE_READ_OPERATIONS_RETRY_DELAY } from "@/constants";
-import { RetryOptions } from "@/types";
 
 /** Strategy interface for custom nonce management (e.g. database-backed) */
 export interface NonceStrategy {
@@ -55,34 +52,6 @@ export class NonceService {
       });
     } finally {
       if (!mutex.isLocked()) this.mutexes.delete(key);
-    }
-  }
-
-  async getUsedNonce(hash: Hash, retryOptions?: RetryOptions): Promise<number | null> {
-    this.logger?.debug?.("service.nonce.getUsedNonce::called", { hash });
-    try {
-      const nonce = await retry(async (_, attempt) => {
-        this.logger?.debug?.("service.nonce.getUsedNonce::attempt", { attempt });
-        const publicClient = this.clientService.getPublicClient();
-        const tx = await publicClient.getTransaction({ hash });
-
-        if (tx.nonce !== undefined) return Number(tx.nonce);
-
-        this.logger?.warn?.("service.nonce.getUsedNonce::fallback", { message: "Transaction fetched, but nonce undefined", hash });
-        return null
-      }, {
-        retries: retryOptions?.retries ?? WRITE_READ_OPERATIONS_RETRY_COUNT,
-        minTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
-        maxTimeout: retryOptions?.interval ?? WRITE_READ_OPERATIONS_RETRY_DELAY,
-        onRetry: (error, attempt) => this.logger?.warn?.("service.nonce.getUsedNonce::retry", { attempt, hash, error })
-      });
-
-      this.logger?.debug?.("service.nonce.getUsedNonce::finished", { nonce });
-      return nonce;
-    }
-    catch (error) {
-      this.logger?.error?.("service.nonce.getUsedNonce::failed", { hash, error });
-      return null;
     }
   }
 

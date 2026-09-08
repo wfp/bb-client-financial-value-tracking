@@ -55,6 +55,8 @@ const nonceStrategy: NonceStrategy = {
 };
 ````
 
+A strategy that needs an on-chain nonce - for example to seed its store the first time it sees an address, or as a fallback when it has no record - can read one through `client.network.getTransactionCount(address)` rather than constructing its own client.
+
 ## ReceiptStrategy
 
 By default, the library polls the chain for a receipt on a fixed interval and returns `null` if it never appears. When receipts already exist in a shared store - an observer writing them as blocks are produced - a `receiptStrategy` lets workers read from there instead.

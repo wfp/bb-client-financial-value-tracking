@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
-import type { Address, Hash, PublicClient } from 'viem';
+import type { Address, PublicClient } from 'viem';
 
 import { NonceService, type NonceStrategy } from '@/chain/nonce';
 import { ClientService } from '@/chain/client';
@@ -16,7 +16,6 @@ describe('[unit] infra/nonce.service', () => {
     jest.clearAllMocks();
     mockedPublicClient = {
       getTransactionCount: jest.fn<() => Promise<number>>().mockResolvedValue(42),
-      getTransaction: jest.fn()
     } as unknown as jest.Mocked<PublicClient>;
     mockedClientService = { getPublicClient: jest.fn().mockReturnValue(mockedPublicClient) } as unknown as jest.Mocked<ClientService>;
     mockedNonceStrategy = {
@@ -25,57 +24,6 @@ describe('[unit] infra/nonce.service', () => {
       onTransactionFailed: jest.fn(),
       deleteNonceRecord: jest.fn(),
     } as unknown as jest.Mocked<NonceStrategy>;
-  });
-
-  describe('[builtin] getUsedNonce', () => {
-    const MOCK_HASH = "0xabcdef1234567890" as Hash;
-
-    beforeEach(() => { nonceService = new NonceService({ clientService: mockedClientService}) });
-
-    it("should return nonce when transaction contains a nonce", async () => {
-      mockedPublicClient.getTransaction.mockResolvedValue({ nonce: 42 } as any);
-      const result = await nonceService.getUsedNonce(MOCK_HASH);
-
-      expect(result).toBe(42);
-      expect(mockedClientService.getPublicClient).toHaveBeenCalledTimes(1);
-      expect(mockedPublicClient.getTransaction).toHaveBeenCalledWith({ hash: MOCK_HASH });
-    });
-
-    it("should return null when transaction nonce is undefined", async () => {
-      mockedPublicClient.getTransaction.mockResolvedValue({ nonce: undefined } as any);
-      const result = await nonceService.getUsedNonce(MOCK_HASH);
-
-      expect(result).toBeNull();
-      expect(mockedClientService.getPublicClient).toHaveBeenCalledTimes(1);
-      expect(mockedPublicClient.getTransaction).toHaveBeenCalledWith({ hash: MOCK_HASH });
-    });
-
-    it("should return null on error", async () => {
-      mockedPublicClient.getTransaction.mockRejectedValue(new Error("PANIC"))
-      const result = await nonceService.getUsedNonce(MOCK_HASH, { interval: 100, retries: 3 });
-      expect(result).toBeNull();
-      expect(mockedPublicClient.getTransaction).toHaveBeenCalledTimes(4);
-    });
-
-    it("should retry and return result on retry", async () => {
-      mockedPublicClient.getTransaction
-        .mockRejectedValueOnce(new Error("PANIC"))
-        .mockResolvedValueOnce({ nonce: 21 } as any);
-
-      const result = await nonceService.getUsedNonce(MOCK_HASH, { interval: 100, retries: 3 });
-
-      expect(result).toBe(21);
-      expect(mockedPublicClient.getTransaction).toHaveBeenCalledTimes(2);
-    });
-
-    it("should handle bigints", async () => {
-      mockedPublicClient.getTransaction.mockResolvedValue({ nonce: BigInt(999) } as any);
-      const result = await nonceService.getUsedNonce(MOCK_HASH);
-
-      expect(result).toBe(999);
-      expect(mockedClientService.getPublicClient).toHaveBeenCalledTimes(1);
-      expect(mockedPublicClient.getTransaction).toHaveBeenCalledWith({ hash: MOCK_HASH });
-    });
   });
 
   describe('[builtin] getNonce', () => {

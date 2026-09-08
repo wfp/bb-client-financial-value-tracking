@@ -22,6 +22,8 @@ describe('[unit] api/network', () => {
 
     mockedPublicClient = {
       getBlock: jest.fn(),
+      getTransaction: jest.fn(),
+      getTransactionCount: jest.fn(),
       getLogs: jest.fn(),
       getBlockReceipts: jest.fn(),
       request: jest.fn(),
@@ -84,6 +86,53 @@ describe('[unit] api/network', () => {
       mockedPublicClient.getLogs.mockRejectedValue(new Error('PANIC'));
       await expect(network.getEventLogs(mockParams, { interval: 10, retries: 3 })).rejects.toThrow();
       expect(mockedPublicClient.getLogs).toHaveBeenCalledTimes(4);
+    });
+  });
+
+  describe('getTransaction', () => {
+    const MOCK_HASH = '0xabcdef1234567890' as any;
+    const mockTx = { hash: MOCK_HASH, nonce: 42, from: '0xabc', blockNumber: 12345n };
+
+    it('gets the transaction', async () => {
+      mockedPublicClient.getTransaction.mockResolvedValue(mockTx as any);
+      const result = await network.getTransaction(MOCK_HASH);
+      expect(result).toStrictEqual(mockTx);
+      expect(mockedPublicClient.getTransaction).toHaveBeenCalledWith({ hash: MOCK_HASH });
+    });
+
+    it('retries on error', async () => {
+      mockedPublicClient.getTransaction.mockRejectedValueOnce(new Error('PANIC')).mockResolvedValue(mockTx as any);
+      const result = await network.getTransaction(MOCK_HASH, { interval: 10, retries: 5 });
+      expect(result).toStrictEqual(mockTx);
+      expect(mockedPublicClient.getTransaction).toHaveBeenCalledTimes(2);
+    });
+
+    it('rethrows when max retries reached', async () => {
+      mockedPublicClient.getTransaction.mockRejectedValue(new Error('PANIC'));
+      await expect(network.getTransaction(MOCK_HASH, { interval: 10, retries: 3 })).rejects.toThrow();
+      expect(mockedPublicClient.getTransaction).toHaveBeenCalledTimes(4);
+    });
+  });
+
+  describe('getTransactionCount', () => {
+    it('gets the transaction count for an address', async () => {
+      mockedPublicClient.getTransactionCount.mockResolvedValue(7 as any);
+      const result = await network.getTransactionCount(MOCK_CONTRACT_ADDRESS);
+      expect(result).toBe(7);
+      expect(mockedPublicClient.getTransactionCount).toHaveBeenCalledWith({ address: MOCK_CONTRACT_ADDRESS });
+    });
+
+    it('retries on error', async () => {
+      mockedPublicClient.getTransactionCount.mockRejectedValueOnce(new Error('PANIC')).mockResolvedValue(7 as any);
+      const result = await network.getTransactionCount(MOCK_CONTRACT_ADDRESS, { interval: 10, retries: 5 });
+      expect(result).toBe(7);
+      expect(mockedPublicClient.getTransactionCount).toHaveBeenCalledTimes(2);
+    });
+
+    it('rethrows when max retries reached', async () => {
+      mockedPublicClient.getTransactionCount.mockRejectedValue(new Error('PANIC'));
+      await expect(network.getTransactionCount(MOCK_CONTRACT_ADDRESS, { interval: 10, retries: 3 })).rejects.toThrow();
+      expect(mockedPublicClient.getTransactionCount).toHaveBeenCalledTimes(4);
     });
   });
 
