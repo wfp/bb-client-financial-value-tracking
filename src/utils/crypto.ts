@@ -42,17 +42,3 @@ export interface DecryptPrivateKeyParams {
 export function decryptPrivateKey({ cryptoKey, ciphertext, iv }: DecryptPrivateKeyParams): Hex {
   return new Crypto(cryptoKey).decryptText(ciphertext, iv) as Hex;
 }
-
-export async function generateToken(length: number): Promise<string> {
-  const buffer = await new Promise<Buffer>((resolve, reject) => {
-    crypto.randomBytes(length, (err, buf) => {
-      if (err) reject(err);
-      else resolve(buf);
-    });
-  });
-  return buffer.toString('hex');
-}
-
-export function generateHash(plainText: string): string {
-  return crypto.createHash('sha256').update(plainText).digest('hex');
-}

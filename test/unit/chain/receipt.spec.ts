@@ -57,5 +57,30 @@ describe('[unit] infra/receipt.service', () => {
 
       expect(result?.status).toBe("reverted");
     });
+
+    it("returns null when the receipt never resolves after retries", async () => {
+      mockedPublicClient.getTransactionReceipt.mockResolvedValue(null as any);
+      const result = await receiptService.getTransactionReceipt(MOCK_HASH, { retries: 1, interval: 1 });
+
+      expect(result).toBeNull();
+    });
+  });
+
+  describe("[strategy] getTransactionReceipt", () => {
+    it("delegates to a supplied strategy and does not poll the chain", async () => {
+      const strategyReceipt = { transactionHash: MOCK_HASH, status: 'success' };
+      const strategy = { getTransactionReceipt: jest.fn<any>().mockResolvedValue(strategyReceipt) };
+      receiptService = new ReceiptService({
+        clientService: mockedClientService,
+        configService: mockedConfigService,
+        strategy,
+      });
+
+      const result = await receiptService.getTransactionReceipt(MOCK_HASH);
+
+      expect(result).toBe(strategyReceipt);
+      expect(strategy.getTransactionReceipt).toHaveBeenCalledWith(MOCK_HASH);
+      expect(mockedPublicClient.getTransactionReceipt).not.toHaveBeenCalled();
+    });
   });
 });
