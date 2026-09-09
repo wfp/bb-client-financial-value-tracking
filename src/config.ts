@@ -2,6 +2,7 @@ import type { Address, Hex } from "viem";
 
 export type BlockchainClientType = 'besu' | 'parity';
 
+/** Configuration for a client built from explicit contract addresses. */
 export interface BlockchainClientConfig {
     /** Primary Ethereum node URL (JSON-RPC) */
     nodeUrl: string;
@@ -15,7 +16,7 @@ export interface BlockchainClientConfig {
     /** Private key of the authorized account (hex, 0x-prefixed) */
     deployerAuthorizedSecret: Hex;
 
-    /** Organization contract address (optional if organizationName is provided) */
+    /** Organization contract address */
     organizationContractAddress: Address;
     /** Wallet factory contract address */
     walletFactoryContractAddress: Address;
@@ -28,12 +29,12 @@ export interface BlockchainClientConfig {
     /** Encryption key for private key storage (hex) */
     cryptoKey: string;
 
-    /** Currency configuration — determines decimal precision for amount conversion */
+    /** Currency configuration - determines decimal precision for amount conversion */
     currency: { name: string; fractionDigits: number };
 
     /** Gas estimation multiplier (default: 1.1) */
     gasEstimationMultiplier?: number;
-    /** Whether to auto-fund newly created accounts via anvil_setBalance — dev/test only (default: false) */
+    /** Whether to auto-fund newly created accounts via anvil_setBalance - dev/test only (default: false) */
     devAutoFundAccounts?: boolean;
     /** Method for fetching block receipts: 'eth' or 'parity' (default: 'parity') */
     getBlockReceiptsMethod?: 'eth' | 'parity';
@@ -43,6 +44,7 @@ export interface BlockchainClientConfig {
     retryOnSpecificErrors?: boolean;
 }
 
+/** Configuration for a client that resolves its contract addresses from a SystemRegistrar. */
 export interface RegistrarClientConfig extends Omit<BlockchainClientConfig,
     | "organizationContractAddress"
     | "walletFactoryContractAddress"

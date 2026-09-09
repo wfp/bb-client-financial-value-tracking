@@ -23,21 +23,54 @@ import { NetworkApi, type Network } from "@/api/network";
 
 import { type Logger, consoleLogger } from "./logger";
 
+/**
+ * Optional dependencies for low-level operations injected at client construction.
+ */
 export interface ClientOptions {
+  /** Logger for the library's internal logging. Defaults to {@link consoleLogger}. */
   logger?: Logger;
+  /**
+   * Custom nonce resolution, for coordinating a signing key across workers.
+   * Defaults to reading the count from the chain under an in-process mutex. See the [multi-worker documentation](docs/multi-worker.md).
+   */
   nonceStrategy?: NonceStrategy;
+  /**
+   * Custom receipt resolution, for deferring receipt handling to consumer infrastructure.
+   * Defaults to polling the chain until the receipt appears. See the [multi-worker documentation](docs/multi-worker.md).
+   */
   receiptStrategy?: ReceiptStrategy;
 }
 
+/**
+ * The client: six namespaces grouped by contract capability.
+ *
+ * Returned by {@link createBlockchainClient} and {@link createBlockchainClientFromRegistrar}. One client acts as one organisation for its lifetime.
+ */
 export interface BlockchainClient {
+  /** Token supply and lifecycle: load, reclaim, swap, deploy, updateValidity. */
   tokens: Tokens;
+  /** Value movement between wallets: spend, adjust. */
   transfers: Transfers;
+  /** Wallet provisioning and authorisation: createCredentials, provision, authorize, revoke. */
   accounts: Accounts;
+  /** Organisation control: authorizeTransfer, revokeTransfer, pause, unpause. */
   org: Org;
+  /** Application-level reads: balances, token catalogue, authorisations. */
   query: Query;
+  /** Chain-level reads: blocks, transactions, receipts, logs, peer count. */
   network: Network;
 }
 
+/**
+ * Creates a client from explicit contract addresses.
+ *
+ * Synchronous: the organisation, wallet-factory, and token-factory addresses are supplied directly on the config.
+ * To resolve them on-chain from a SystemRegistrar instead, use {@link createBlockchainClientFromRegistrar}.
+ *
+ * Validation occurs during construction: an invalid address, key, or chain ID will throw.
+ *
+ * @throws InvalidConfigurationException when a config field fails validation.
+ */
 export function createBlockchainClient(config: BlockchainClientConfig, options: ClientOptions = {}): BlockchainClient {
   const logger = options.logger ?? consoleLogger;
   const configService = new ConfigService(config);
@@ -76,6 +109,15 @@ export function createBlockchainClient(config: BlockchainClientConfig, options: 
   return { tokens, transfers, accounts, org, query, network };
 }
 
+/**
+ * Creates a client, resolving contract addresses from a SystemRegistrar.
+ *
+ * Asynchronous: supply the registrar address and an organisation name, and the organisation, wallet-factory, and token-factory addresses are read on-chain at construction.
+ * This is the minimum information needed to build a client. To supply the three addresses directly, use {@link createBlockchainClient}.
+ *
+ * @throws RegistrarResolutionException when the registrar address is malformed, a lookup reverts, or a resolved address is the zero address.
+ * @throws InvalidConfigurationException when a config field fails validation.
+ */
 export async function createBlockchainClientFromRegistrar(config: RegistrarClientConfig, options: ClientOptions = {}): Promise<BlockchainClient> {
   const logger = options.logger ?? consoleLogger;
 

@@ -5,7 +5,7 @@
  *
  * Composes the query namespace into one view: summed balance per category, the
  * same split by validity status, and the individual token holdings. Reads only
- * — no key, no signing.
+ * - no key, no signing.
  */
 
 import 'dotenv/config';

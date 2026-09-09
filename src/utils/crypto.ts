@@ -31,14 +31,18 @@ export class Crypto {
   }
 }
 
+/** Inputs for {@link decryptPrivateKey}: the configured cryptoKey plus the encrypted material from createCredentials. */
 export interface DecryptPrivateKeyParams {
   cryptoKey: string;
   ciphertext: string;
   iv: string;
 }
 
-// Recovers a spendable private key from the encrypted material returned by
-// createCredentials. Mirrors the scheme used to encrypt it.
+/**
+ * Recovers a spendable private key from the encrypted material returned by createCredentials.
+ *
+ * Mirrors the scheme used to encrypt it, so the same cryptoKey must be supplied.
+ */
 export function decryptPrivateKey({ cryptoKey, ciphertext, iv }: DecryptPrivateKeyParams): Hex {
   return new Crypto(cryptoKey).decryptText(ciphertext, iv) as Hex;
 }

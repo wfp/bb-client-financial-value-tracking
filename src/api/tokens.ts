@@ -6,13 +6,13 @@ import { AccountOperations } from "@/operations/account-operations";
 import type { Logger } from "@/logger";
 
 /**
- * client.tokens — token supply operations and token lifecycle.
+ * client.tokens - token supply operations and token lifecycle.
  *
  * Supply-side value operations (mint/burn/swap change how much exists or what
  * type) plus token deployment and validity management. All ORG_ADMIN, signed
  * by the deployer key resolved from config.
  *
- * Value movement between wallets (spend / adjust) lives on client.transfers —
+ * Value movement between wallets (spend / adjust) lives on client.transfers -
  * those generate on-chain transaction records; these do not.
  */
 export interface TokensApiConfig {
@@ -22,10 +22,18 @@ export interface TokensApiConfig {
 }
 
 export interface Tokens {
+  /** Mints value of a token into one or more wallets. This is how assistance is issued to wallets. */
   load(params: LoadParams): Promise<OperationResult>;
+  /** Burns value back out of a wallet, the inverse of {@link Tokens.load}. */
   reclaim(params: UnloadParams): Promise<OperationResult>;
+  /** Exchanges one token for another within a wallet, converting both sides at their configured precision. */
   swap(params: SwapParams): Promise<OperationResult>;
+  /**
+   * Creates a new token with a validity window, then writes its metadata.
+   * The metadata step is nullable on partial success; see the [error handling documentation](docs/errors.md).
+   */
   deploy(params: DeployTokenParams): Promise<DeployTokenResult>;
+  /** Changes an existing token's validity window. */
   updateValidity(params: UpdateValidityParams): Promise<OperationResult>;
 }
 

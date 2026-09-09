@@ -3,7 +3,17 @@ import { BigNumber } from '@/utils/big-number';
 import { TokensSelectionException } from '../exception/tokens-selection.exception';
 import { TokenWithBalance } from '@/types';
 
+/**
+ * Selects tokens from a wallet's holdings to cover a transfer amount.
+ *
+ * Draws from priority tokens first (each capped at its own balance), then from the rest in order, until the amount is met.
+ */
 export class TokensForTransfer {
+  /**
+   * Returns the tokens and per-token amounts that sum to txAmount.
+   *
+   * @throws TokensSelectionException when the available balances cannot cover txAmount.
+   */
   select(txAmount: BigNumber, tokensWithBalances: TokenWithBalance[], priorityTokens: TokenWithBalance[]): TokenWithBalance[] {
     let accumulatedAmount = new BigNumber(0);
     const tokensForTx: TokenWithBalance[] = [];

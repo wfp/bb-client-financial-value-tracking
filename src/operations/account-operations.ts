@@ -15,7 +15,7 @@ import { TokenNotFoundException } from "@/exception/token-not-found.exception";
 
 /**
  * Both steps may be null if the operation failed before or during that step.
- * A null result means the step did not complete — the consumer should inspect
+ * A null result means the step did not complete - the consumer should inspect
  * which steps succeeded and handle recovery accordingly.
  */
 export interface AuthorizeResult {
@@ -79,7 +79,6 @@ interface ValidateReceiptParams {
   expectedEventName: string;
 }
 
-///////////////////////////////////////////////////////////////////////////////
 
 export interface AccountOperationsConfig {
   configService: ConfigService;
@@ -295,7 +294,7 @@ export class AccountOperations {
     if (!receipt) throw new TransactionFailedException("updateTokenValidity", hash, "no receipt");
     if (receipt.status !== "success") throw new TransactionFailedException("updateTokenValidity", hash, receipt.status);
 
-    // token validity window changed — cached token list is stale
+    // token validity window changed - cached token list is stale
     this.tokenService.invalidateTokenCache();
 
     this.logger?.debug?.("ops.account.updateTokenValidity::completed", { token: params.tokenAddress, hash, duration: Date.now() - startTime });

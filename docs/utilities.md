@@ -4,7 +4,7 @@ Several exports are usable on their own, without a client.
 
 ## Token selection
 
-`transfers.spend` takes the exact tokens and amounts to move. When a wallet holds several tokens of a category, choosing which to draw from is the consumer's decision, delegating to `TokensForTransfer`; the client uses this same logic internally.
+`transfers.spend` takes the exact tokens and amounts to move. When a wallet holds several tokens of a category, choosing which to draw from is the consumer's decision; `TokensForTransfer` is provided for this purpose.
 
 `select(txAmount, tokens, priorityTokens)` accumulates tokens until their balances cover `txAmount`, then returns the amount to take from each. It runs in two passes. The first draws only from tokens that also appear in `priorityTokens`, each capped at its given priority balance; this is how a caller spends particular tokens first, such as those closest to expiry. The second pass draws from the remaining tokens in order until the target is met. From each token it takes the smaller of that token's balance and the amount still outstanding, so no token is over-drawn.
 

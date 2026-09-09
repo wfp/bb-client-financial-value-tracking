@@ -8,16 +8,13 @@ import { TransactionFailedException } from "@/exception/transaction-failed.excep
 import type { Logger } from "@/logger";
 
 /**
- * client.org — organisation configuration and control.
+ * client.org - organisation configuration and control.
  *
- * Foundational ORG_ADMIN operations for setting up and controlling the org
- * contract itself: the transfer-authorisation matrix (which roles may transfer
+ * Foundational ORG_ADMIN operations for setting up and controlling the org contract itself: the transfer-authorisation matrix (which roles may transfer
  * to which) and the global pause switch.
  *
- * These are single raw contract writes, so they delegate directly to
- * OrganizationService rather than through an operations-layer class — but this
- * class still owns the operations-layer responsibilities: resolving the deployer
- * key and org address from config, hashing role names, and awaiting the receipt.
+ * These are single raw contract writes, delegated directly to the {@link OrganizationService}
+ * This class still owns the operations-layer responsibilities: resolving the deployer key and org address from config, hashing role names, and awaiting the receipt.
  */
 export interface OrgApiConfig {
   organizationService: OrganizationService;
@@ -32,9 +29,13 @@ export interface TransferAuthorizationParams {
 }
 
 export interface Org {
+  /** Permits holders of one role to transfer to holders of another, an entry in the transfer-authorisation matrix. */
   authorizeTransfer(params: TransferAuthorizationParams): Promise<OperationResult>;
+  /** Removes a transfer permission from the authorisation matrix. */
   revokeTransfer(params: TransferAuthorizationParams): Promise<OperationResult>;
+  /** Halts operations on the organisation contract. */
   pause(): Promise<OperationResult>;
+  /** Lifts a pause. */
   unpause(): Promise<OperationResult>;
 }
 

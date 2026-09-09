@@ -1,7 +1,7 @@
 import type { Address, Block, GetLogsParameters, Hash, Log, Transaction, TransactionReceipt } from "viem";
 import retry from "async-retry"
 
-import { ClientService, ConfigService, DefaultReceiptClient, ParityReceiptClient, ReceiptService } from "@/chain";
+import { ClientService, ConfigService, DefaultReceiptClient, ParityReceiptClient, ReceiptService, type NonceStrategy, type ReceiptStrategy } from "@/chain";
 import { RetryOptions } from "@/types";
 
 import { WRITE_READ_OPERATIONS_RETRY_COUNT, WRITE_READ_OPERATIONS_RETRY_DELAY } from "@/constants";
@@ -16,14 +16,34 @@ export interface NetworkConfig {
   logger?: Logger,
 }
 
+/**
+ * client.network - chain-level reads, below the organisation.
+ *
+ * Blocks, transactions, receipts, logs, and peer count. All reads retry on failure and throw when retries are exhausted,
+ * except getTransactionReceipt which returns null.
+ */
 export interface Network {
+  /** Returns event logs matching a filter. */
   getEventLogs(params: GetLogsParameters, retryOptions?: RetryOptions): Promise<Log[]>;
+  /** Returns the most recent block. */
   getLatestBlock(retryOptions?: RetryOptions): Promise<Block>;
+  /** Returns a block by number. */
   getBlock(blockNumber: bigint, retryOptions?: RetryOptions): Promise<Block>;
+  /** Returns a transaction by hash. The consumer reads whatever fields they need from it, for example nonce for audit or reconciliation. */
   getTransaction(hash: Hash, retryOptions?: RetryOptions): Promise<Transaction>;
+  /**
+   * Returns the number of transactions an address has sent, its next nonce.
+   * A consumer with a custom {@link NonceStrategy} can use this to resolve a nonce on-chain, for example as a fallback when their store has no record for an address.
+   */
   getTransactionCount(address: Address, retryOptions?: RetryOptions): Promise<number>;
+  /**
+   * Returns the receipt for a transaction hash, polling the chain until it is mined or the retries are exhausted, and returns null if it never resolves.
+   * A consumer with a custom {@link ReceiptStrategy} can use this to resolve a receipt on-chain as a fallback.
+   */
   getTransactionReceipt(hash: Hash, retryOptions?: RetryOptions): Promise<TransactionReceipt | null>;
+  /** Returns all transaction receipts in a block, using the configured receipt method. */
   getBlockReceipts(blockNumber: bigint, retryOptions?: RetryOptions): Promise<TransactionReceipt[]>;
+  /** Returns the node's peer count. */
   getPeerCount(): Promise<number>;
 }
 

@@ -4,7 +4,7 @@
  *   tsx examples/create-new-account.ts <beneficiary|vendor>
  *
  * The client resolves its contract addresses from the SystemRegistrar given only
- * the registrar address and the organisation name — the recommended way for a
+ * the registrar address and the organisation name - the recommended way for a
  * network member to construct a client. Prints the deployed proxy wallet address
  * and the decrypted private key so the result can be fed straight into
  * fund-and-spend.ts and the adjust examples.
@@ -53,7 +53,7 @@ async function main() {
 
   if (!result.walletAuthorization || !result.roleAssignment) {
     throw new Error(
-      `provisioning incomplete for wallet ${result.wallet} — ` +
+      `provisioning incomplete for wallet ${result.wallet} - ` +
       `${!result.walletAuthorization ? 'authorization' : 'role assignment'} failed`
     );
   }

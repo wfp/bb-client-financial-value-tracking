@@ -1,11 +1,11 @@
 /**
- * Adjust up a spend — move additional value in the original direction.
+ * Adjust up a spend - move additional value in the original direction.
  *
  *   tsx examples/adjust-up.ts <beneficiaryWallet> <beneficiaryKey> <vendorWallet>
  *
  * An adjust-up corrects an underpayment: an admin-signed adjust against the
  * spend's on-chain txid, with a POSITIVE amount and the same from/to as the
- * original spend. It is the reverse.ts example with the sign flipped — the
+ * original spend. It is the reverse.ts example with the sign flipped - the
  * value moves further along the from -> to axis instead of back.
  */
 

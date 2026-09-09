@@ -1,10 +1,10 @@
 /**
- * Read basic network state — peer count and latest block.
+ * Read basic network state - peer count and latest block.
  *
  *   tsx examples/network-info.ts
  *
  * Uses createBlockchainClient with contract addresses supplied directly, rather
- * than resolved from the registrar. Reads only — no key, no signing.
+ * than resolved from the registrar. Reads only - no key, no signing.
  */
 
 import 'dotenv/config';

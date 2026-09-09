@@ -30,6 +30,6 @@
     },
     "types": [ "jest", "node" ]
   },
-  "include": [ "src/**/*.ts", "test/**/*.ts", "examples/**/*.ts", "scripts/**/*.ts" ],
+  "include": [ "src/**/*.ts", "test/**/*.ts", "examples_*/**/*.ts", "scripts/**/*.ts" ],
   "exclude": [ "node_modules", "dist" ],
 }

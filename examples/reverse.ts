@@ -1,5 +1,5 @@
 /**
- * Reverse a spend — move value back from the receiver to the sender.
+ * Reverse a spend - move value back from the receiver to the sender.
  *
  *   tsx examples/reverse.ts <beneficiaryWallet> <beneficiaryKey> <vendorWallet>
  *

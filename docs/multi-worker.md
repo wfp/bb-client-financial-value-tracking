@@ -72,7 +72,7 @@ interface ReceiptStrategy {
 
 If a strategy just does a single lookup and returns `null` because the transaction has not mined yet, the calling operation takes that `null` without further checks: it means "not resolved," the same as a poll that ran out of attempts, and raises a `no receipt` error. So `null` has to mean the receipt genuinely will not appear, not simply that it has not appeared yet.
 
-Which approach is correct depends on what sits behind the strategy. If an observer is populating a shared store, a single quick read is fine: a miss just means the observer has not caught up, and the receipt should be there shortly. If the strategy reads straight from the chain with no observer, it has to do the waiting itself. Rather than standing up its own client, it can call `client.network.getTransactionReceipt(hash)`, which polls the chain and returns the receipt or `null` — the same read the library uses internally, and it bypasses the strategy so there is no recursion.
+Which approach is correct depends on what sits behind the strategy. If an observer is populating a shared store, a single quick read is fine: a miss just means the observer has not caught up, and the receipt should be there shortly. If the strategy reads straight from the chain with no observer, it has to do the waiting itself. Rather than standing up its own client, it can call `client.network.getTransactionReceipt(hash)`, which polls the chain and returns the receipt or `null` - the same read the library uses internally, and it bypasses the strategy so there is no recursion.
 
 ```ts
 const receiptStrategy: ReceiptStrategy = {

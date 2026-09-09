@@ -3,7 +3,7 @@ import { describe, it, expect } from "@jest/globals";
 import { Crypto, decryptPrivateKey } from "@/utils/crypto";
 
 describe("[unit] utils/crypto", () => {
-  // 0x + 64 hex — the form the config layer validates and passes in.
+  // 0x + 64 hex - the form the config layer validates and passes in.
   const KEY = "0x" + "ab".repeat(32);
   const SECRET = "0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
 

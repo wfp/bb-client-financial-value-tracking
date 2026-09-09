@@ -51,7 +51,7 @@ For example, `client.tokens.load(token, wallets, amounts)`, traced down and back
 1. Namespace `tokens` passes the parameters down.
 2. `ValueOperations` reads the organisation and key from config, converts each `BigNumber` to the contract's integer units, and calls the adapter.
 3. `TokenService` makes the raw `load` call.
-4. `ClientService` handles the signing, nonce resolution, gas estimation, and retry logic.
+4. `OperationService` handles the signing, nonce resolution, gas estimation, and retry logic.
 5. `TokenService` returns the hash.
 6. `ValueOperations` hands the hash to `ReceiptService`, which either waits for the receipt from the chain or defers to a supplied strategy, confirms success, and returns `{ hash, receipt }` to the consumer.
 

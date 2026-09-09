@@ -4,11 +4,20 @@ import { Mutex } from "async-mutex";
 import { ClientService } from "./client";
 import type { Logger } from "../logger";
 
-/** Strategy interface for custom nonce management (e.g. database-backed) */
+/**
+ * Consumer-supplied nonce management, for coordinating a signing key across workers.
+ *
+ * When supplied in the client options, every nonce decision is deferred to this strategy instead of the default in-process, chain-read behaviour.
+ * See the [multi-worker documentation](docs/multi-worker.md).
+ */
 export interface NonceStrategy {
+  /** Returns the next nonce to use for a signing address. */
   getNextNonce(address: Address): Promise<number>;
+  /** Reports whether an address is blocked from sending, for example after a detected desync. */
   isAddressBlocked(address: Address): Promise<boolean>;
+  /** Notifies the strategy that a transaction from an address failed, so it can reconcile the nonce. */
   onTransactionFailed(address: Address, reason: string): Promise<void>;
+  /** Clears any stored nonce state for an address. */
   deleteNonceRecord(address: Address): Promise<void>;
 }
 

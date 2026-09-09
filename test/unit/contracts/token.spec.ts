@@ -237,7 +237,7 @@ describe('[unit] infra/token.service', () => {
       expect(result).toHaveLength(2);
       expect(result[0].metadata.symbol).toBe('WFP-FOOD');
 
-      // second call served from cache — no further reads
+      // second call served from cache - no further reads
       mockedOrganizationAbi.read.mockClear();
       const cached = await tokenService.fetchAllTokens();
       expect(cached).toHaveLength(2);

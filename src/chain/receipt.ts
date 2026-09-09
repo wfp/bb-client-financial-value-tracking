@@ -8,7 +8,14 @@ import { ReceiptNotAvailableException } from '../exception/receipt-not-available
 import type { Logger } from '../logger';
 import { RetryOptions } from '@/types';
 
+/**
+ * Consumer-supplied receipt resolution, for deferring receipt handling to consumer infrastructure.
+ *
+ * When supplied in the client options, receipt lookups are deferred to this strategy instead of the default chain polling.
+ * See the [multi-worker documentation](docs/multi-worker.md).
+ */
 export interface ReceiptStrategy {
+    /** Resolves the receipt for a transaction hash, or null if it cannot be found. */
     getTransactionReceipt(hash: Hash): Promise<TransactionReceipt | null>;
 }
 

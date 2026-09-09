@@ -50,7 +50,7 @@ async function main() {
   }, { logger });
 
   // Give the beneficiary two separate tokens so selection has a real choice.
-  // Capture their addresses — the wallet may hold other FOOD tokens from prior
+  // Capture their addresses - the wallet may hold other FOOD tokens from prior
   // runs, and we want this example to select across exactly these two.
   const tokenA = await deployAndLoad(client, beneficiary, 30);
   const tokenB = await deployAndLoad(client, beneficiary, 40);
@@ -68,7 +68,7 @@ async function main() {
   console.log('available:');
   for (const t of available) console.log(`  ${t.address}: ${t.balance.toString()}`);
 
-  // Select tokens covering 50 — spans both holdings (30 fully + 20 of the 40).
+  // Select tokens covering 50 - spans both holdings (30 fully + 20 of the 40).
   // The third argument is a priority list: tokens to draw from first; empty here.
   const target = new BigNumber(50);
   const selection = new TokensForTransfer().select(target, available, []);

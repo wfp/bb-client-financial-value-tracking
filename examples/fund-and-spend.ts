@@ -1,5 +1,5 @@
 /**
- * Fund a beneficiary and spend to a vendor — the full value cycle.
+ * Fund a beneficiary and spend to a vendor - the full value cycle.
  *
  *   tsx examples/fund-and-spend.ts <beneficiaryWallet> <beneficiaryKey> <vendorWallet>
  */

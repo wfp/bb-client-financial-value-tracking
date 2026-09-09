@@ -12,7 +12,7 @@
  * within THIS process. That is sufficient to demonstrate the interfaces and the
  * atomic reserve-and-increment contract A real multi-worker deployment should
  * replace the Map with a shared store (a Postgres row lock, Redis, a dedicated
- * nonce service) reachable by every worker — the strategy interface stays
+ * nonce service) reachable by every worker - the strategy interface stays
  * identical; only the storage changes.
  *
  * This script simulates workers as concurrent async tasks sharing one client.

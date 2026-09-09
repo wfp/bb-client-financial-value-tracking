@@ -66,7 +66,7 @@ export class ValueOperations {
     this.converter = new BlockchainUnitConverter(this.configService.getCurrency());
   }
 
-  // Resolves token, converts amounts, mints, waits for receipt
+  // Converts amounts, mints to wallets, waits for receipt
   async load(params: LoadParams): Promise<OperationResult> {
     this.logger?.debug?.("ops.value.load::called", { token: params.token, walletsCount: params.wallets.length });
     const startTime = Date.now();
@@ -92,7 +92,7 @@ export class ValueOperations {
     return { hash, receipt };
   }
 
-  // Selects tokens from wallet using TokensForTransfer, burns, waits for receipt
+  // Burns selected tokens from wallet, waits for receipt
   async unload(params: UnloadParams): Promise<OperationResult> {
     this.logger?.debug?.("ops.value.unload::called", { wallet: params.wallet, amountCount: params.amounts.length });
     const startTime = Date.now();
@@ -152,7 +152,7 @@ export class ValueOperations {
     return { hash, receipt, onChainTxId }
   }
 
-  // Amount conversion, validates txid exists on-chain, adjusts, waits for receipt
+  // Converts amounts, adjusts against the given txid, waits for receipt
   async adjust(params: AdjustParams): Promise<OperationResult> {
     this.logger?.debug?.("ops.value.adjust::called", { txid: params.transactionId, from: params.from, to: params.to, amountCount: params.amounts.length });
     const startTime = Date.now();
